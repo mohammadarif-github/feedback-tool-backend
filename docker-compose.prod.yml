@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  app:
+    image: nai19/principle-backend:${APP_VERSION}
+    restart: always
+    volumes:
+      - static-data-prod:/vol/web
+      - /srv/principle-logs-prod:/var/log
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS}
+      - DEBUG=0
+      - CORS_ALLOW_ALL_ORIGINS=0
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/admin/login/"]
+      interval: 2m
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - internal
+
+  db:
+    image: postgres:15-alpine
+    restart: always
+    volumes:
+      - postgres-data-prod:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASS}
+    networks:
+      - internal
+
+  proxy:
+    build:
+      context: ./proxy
+    restart: always
+    depends_on:
+      - app
+    environment:
+      - LISTEN_PORT=9000
+      - APP_HOST=app
+      - APP_PORT=9000
+    ports:
+      - 8080:9000
+    volumes:
+      - static-data-prod:/vol/web/static
+    networks:
+      - internal
+
+volumes:
+  postgres-data-prod:
+  static-data-prod:
+
+networks:
+  internal:
+    driver: bridge

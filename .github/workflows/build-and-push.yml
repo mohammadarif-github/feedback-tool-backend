@@ -1,0 +1,60 @@
+name: Build, Push & Deploy
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    outputs:
+      image_version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set version with date and commit
+        id: version
+        run: |
+          VERSION="$(date +%Y.%m.%d)-${GITHUB_SHA::7}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set Docker Image Tags
+        id: set_tags
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          SHA="${{ github.sha }}"
+          if [[ "${GITHUB_REF_NAME}" == "main" ]]; then
+            TAGS="nai19/principle-backend:prod,nai19/principle-backend:latest,nai19/principle-backend:commit-${SHA},nai19/principle-backend:${VERSION}"
+            PRIMARY_TAG="nai19/principle-backend:${VERSION}"
+          elif [[ "${GITHUB_REF_NAME}" == "develop" ]]; then
+            TAGS="nai19/principle-backend:dev,nai19/principle-backend:commit-${SHA}-dev,nai19/principle-backend:${VERSION}-dev"
+            PRIMARY_TAG="nai19/principle-backend:${VERSION}-dev"
+          else
+            TAGS="nai19/principle-backend:commit-${SHA},nai19/principle-backend:${VERSION}-other"
+            PRIMARY_TAG="nai19/principle-backend:${VERSION}-other"
+          fi
+          echo "tags=${TAGS}" >> $GITHUB_OUTPUT
+          echo "primary_tag=${PRIMARY_TAG}" >> $GITHUB_OUTPUT
+
+      - name: Build & Push Docker Image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          build-args: |
+            GITHUB_ACTIONS=true
+          tags: ${{ steps.set_tags.outputs.tags }}
+
+      - name: Image Info
+        run: |
+          echo "🐳 Built and pushed Docker image:"
+          echo "Primary tag: ${{ steps.set_tags.outputs.primary_tag }}"
+          echo "All tags: ${{ steps.set_tags.outputs.tags }}"
