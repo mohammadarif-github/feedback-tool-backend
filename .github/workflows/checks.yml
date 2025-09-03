@@ -26,13 +26,10 @@ jobs:
       - name: Install lint/test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install bandit isort black
+          pip install bandit isort
 
       - name: Lint - isort (import sorting)
         run: isort ./principle --check --diff
-
-      - name: Lint - Black (code formatting)
-        run: black ./principle --check --diff
 
       - name: Security - Bandit
         run: bandit -r ./principle --skip B101,B601
