@@ -5,7 +5,7 @@ repos:
       - id: isort
         files: ^principle/.*\.py$
 
-  - repo: https://github.com/PyCQA/bandit
+  - repo: https://github.com/PyCQA/bandit 
     rev: 1.7.8
     hooks:
       - id: bandit
