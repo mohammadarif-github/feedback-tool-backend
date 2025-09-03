@@ -97,11 +97,11 @@ class DotsGivenTest(TestCase):
         """Set up test data"""
         self.giver = User.objects.create_user(
             email="giver@example.com",
-            password="testpass123"
+            password="testpass123" #nosec
         )
         self.receiver = User.objects.create_user(
             email="receiver@example.com",
-            password="testpass123"
+            password="testpass123" #nosec
         )
         
     def test_create_dots_given(self):
@@ -168,11 +168,11 @@ class DotsDetailsTest(TestCase):
         """Set up test data"""
         self.giver = User.objects.create_user(
             email="giver@example.com",
-            password="testpass123"
+            password="testpass123" #nosec
         )
         self.receiver = User.objects.create_user(
             email="receiver@example.com",
-            password="testpass123"
+            password="testpass123" #nosec
         )
         
         self.category = DotsCategory.objects.create(name="Creating Value")
@@ -259,12 +259,12 @@ class DotsSystemIntegrationTest(TestCase):
         # Create users
         self.user1 = User.objects.create_user(
             email="alice@example.com",
-            password="testpass123",
+            password="testpass123", #nosec
             first_name="Alice"
         )
         self.user2 = User.objects.create_user(
             email="bob@example.com",
-            password="testpass123",
+            password="testpass123", #nosec
             first_name="Bob"
         )
         

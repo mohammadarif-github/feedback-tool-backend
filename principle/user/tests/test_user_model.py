@@ -11,7 +11,7 @@ class UserModelTest(TestCase):
     def test_create_user_with_email(self):
         """Test creating a user with email"""
         email = 'test@example.com'
-        password = 'testpass123'
+        password = 'testpass123' #nosec
         user = User.objects.create_user(
             email=email,
             password=password
@@ -28,14 +28,14 @@ class UserModelTest(TestCase):
         with self.assertRaises(ValueError):
             User.objects.create_user(
                 email='',
-                password='testpass123'
+                password='testpass123' #nosec
             )
             
     def test_create_user_with_default_values(self):
         """Test user creation with default field values"""
         user = User.objects.create_user(
             email='test@example.com',
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         self.assertEqual(user.role, 'team_member')
@@ -46,8 +46,8 @@ class UserModelTest(TestCase):
         
     def test_create_superuser(self):
         """Test creating a superuser"""
-        email = 'admin@example.com'
-        password = 'adminpass123'
+        email = 'admin@example.com' 
+        password = 'adminpass123' #nosec
         user = User.objects.create_superuser(
             email=email,
             password=password
@@ -64,7 +64,7 @@ class UserModelTest(TestCase):
         email = 'test@example.com'
         user = User.objects.create_user(
             email=email,
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         self.assertEqual(str(user), email)
@@ -75,13 +75,13 @@ class UserModelTest(TestCase):
         
         User.objects.create_user(
             email=email,
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         with self.assertRaises(IntegrityError):
             User.objects.create_user(
                 email=email,  # Same email
-                password='anotherpass123'
+                password='anotherpass123' #nosec
             )
             
     def test_google_id_unique_constraint(self):
@@ -90,7 +90,7 @@ class UserModelTest(TestCase):
         
         User.objects.create_user(
             email='user1@example.com',
-            password='testpass123',
+            password='testpass123', #nosec
             google_id=google_id,
             is_google_user=True
         )
@@ -98,7 +98,7 @@ class UserModelTest(TestCase):
         with self.assertRaises(IntegrityError):
             User.objects.create_user(
                 email='user2@example.com',
-                password='testpass123',
+                password='testpass123', #nosec
                 google_id=google_id,  # Same google_id
                 is_google_user=True
             )
@@ -107,12 +107,12 @@ class UserModelTest(TestCase):
         """Test that multiple users can have null google_id"""
         user1 = User.objects.create_user(
             email='user1@example.com',
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         user2 = User.objects.create_user(
             email='user2@example.com',
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         self.assertIsNone(user1.google_id)
@@ -123,14 +123,14 @@ class UserModelTest(TestCase):
         # Test default role
         user = User.objects.create_user(
             email='test@example.com',
-            password='testpass123'
+            password='testpass123' #nosec
         )
         self.assertEqual(user.role, 'team_member')
         
         # Test manager role
         manager = User.objects.create_user(
             email='manager@example.com',
-            password='testpass123',
+            password='testpass123', #nosec
             role='manager'
         )
         self.assertEqual(manager.role, 'manager')
@@ -138,7 +138,7 @@ class UserModelTest(TestCase):
         # Test admin role
         admin_user = User.objects.create_user(
             email='admin@example.com',
-            password='testpass123',
+            password='testpass123', #nosec
             role='admin'
         )
         self.assertEqual(admin_user.role, 'admin')
@@ -147,7 +147,7 @@ class UserModelTest(TestCase):
         """Test creating a Google OAuth user"""
         user = User.objects.create_user(
             email='googleuser@example.com',
-            password=None,  # Google users might not have password
+            password=None,  #nosec
             first_name='Google',
             last_name='User',
             google_id='google789',
@@ -163,7 +163,7 @@ class UserModelTest(TestCase):
         """Test if we add a full_name property later"""
         user = User.objects.create_user(
             email='test@example.com',
-            password='testpass123',
+            password='testpass123', #nosec
             first_name='John',
             last_name='Doe'
         )
@@ -186,7 +186,7 @@ class UserManagerTest(TestCase):
         email = 'Test@EXAMPLE.COM'
         user = User.objects.create_user(
             email=email,
-            password='testpass123'
+            password='testpass123' #nosec
         )
         
         self.assertEqual(user.email, 'Test@example.com')  # Domain should be lowercase
@@ -195,7 +195,7 @@ class UserManagerTest(TestCase):
         """Test that create_superuser sets required flags"""
         user = User.objects.create_superuser(
             email='admin@example.com',
-            password='adminpass123'
+            password='adminpass123' #nosec
         )
         
         self.assertTrue(user.is_staff)
