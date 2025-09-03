@@ -1,9 +1,10 @@
 # dots/tests.py
-from django.test import TestCase
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError
 from django.core.exceptions import ValidationError
-from dots.models import DotsCategory, DotsLabel, DotType, DotsGiven, DotsDetails
+from django.db import IntegrityError
+from django.test import TestCase
+from dots.models import (DotsCategory, DotsDetails, DotsGiven, DotsLabel,
+                         DotType)
 
 User = get_user_model()
 

@@ -5,7 +5,6 @@ from django.db.utils import OperationalError
 from psycopg2 import OperationalError as Psycopg2OpError
 
 
-
 class Command(BaseCommand):
     """Django Command to wait for database. """
 
