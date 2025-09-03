@@ -32,14 +32,14 @@ jobs:
           VERSION="${{ steps.version.outputs.version }}"
           SHA="${{ github.sha }}"
           if [[ "${GITHUB_REF_NAME}" == "main" ]]; then
-            TAGS="nai19/principle-backend:prod,nai19/principle-backend:latest,nai19/principle-backend:commit-${SHA},nai19/principle-backend:${VERSION}"
-            PRIMARY_TAG="nai19/principle-backend:${VERSION}"
+            TAGS="pato102584/feedback-tool:prod,pato102584/feedback-tool:latest,pato102584/feedback-tool:commit-${SHA},pato102584/feedback-tool:${VERSION}"
+            PRIMARY_TAG="pato102584/feedback-tool:${VERSION}"
           elif [[ "${GITHUB_REF_NAME}" == "develop" ]]; then
-            TAGS="nai19/principle-backend:dev,nai19/principle-backend:commit-${SHA}-dev,nai19/principle-backend:${VERSION}-dev"
-            PRIMARY_TAG="nai19/principle-backend:${VERSION}-dev"
+            TAGS="pato102584/feedback-tool:dev,pato102584/feedback-tool:commit-${SHA}-dev,pato102584/feedback-tool:${VERSION}-dev"
+            PRIMARY_TAG="pato102584/feedback-tool:${VERSION}-dev"
           else
-            TAGS="nai19/principle-backend:commit-${SHA},nai19/principle-backend:${VERSION}-other"
-            PRIMARY_TAG="nai19/principle-backend:${VERSION}-other"
+            TAGS="pato102584/feedback-tool:commit-${SHA},pato102584/feedback-tool:${VERSION}-other"
+            PRIMARY_TAG="pato102584/feedback-tool:${VERSION}-other"
           fi
           echo "tags=${TAGS}" >> $GITHUB_OUTPUT
           echo "primary_tag=${PRIMARY_TAG}" >> $GITHUB_OUTPUT
