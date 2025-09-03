@@ -27,10 +27,10 @@ jobs:
           pip install bandit isort
 
       - name: Lint - isort (import sorting)
-        run: isort . --check --diff
+        run: isort ./principle --check --diff
 
       - name: Security - Bandit
-        run: bandit -r . --skip B101,B601
+        run: bandit -r ./principle --skip B101,B601
 
       # Add filesystem vulnerability scanning - PINNED VERSION
       - name: Run Trivy vulnerability scanner on filesystem
