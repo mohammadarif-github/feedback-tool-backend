@@ -1,17 +1,311 @@
-from django.shortcuts import render
-from rest_framework import generics
+from core.permissions import IsBusinessAdmin
+from drf_spectacular.openapi import OpenApiResponse
+from drf_spectacular.utils import OpenApiExample, extend_schema
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import \
+    TokenRefreshView as BaseTokenRefreshView
 
-from .serializers import CustomTokenObtainPairSerializer, UserProfileSerializer
+from .models import User
+from .serializers import (AdminPasswordResetSerializer,
+                          ChangePasswordSerializer,
+                          CustomTokenObtainPairSerializer, LogoutSerializer,
+                          TokenRefreshResponseSerializer,
+                          TokenRefreshSerializer, UserCreateSerializer,
+                          UserListSerializer, UserProfileSerializer,
+                          UserUpdateSerializer)
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
 
-class ProfileView(generics.RetrieveUpdateAPIView):
-    serializer_class = UserProfileSerializer
+class TokenRefreshView(BaseTokenRefreshView):
+    @extend_schema(
+        request=TokenRefreshSerializer,
+        responses={200: TokenRefreshResponseSerializer},
+        summary="Refresh JWT Token"
+    )
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
+class ProfileView(APIView):
     permission_classes = [IsAuthenticated]
     
-    def get_object(self):
-        return self.request.user
+    @extend_schema(
+        summary="Get user profile",
+        description="Retrieve the current user's profile information",
+        responses={200: UserProfileSerializer}
+    )
+    def get(self, request):
+        serializer = UserProfileSerializer(request.user)
+        return Response(serializer.data)
+    
+    @extend_schema(
+        summary="Update user profile",
+        description="Update user's first name and/or last name",
+        request=UserUpdateSerializer,
+        responses={200: UserUpdateSerializer},
+        examples=[
+            OpenApiExample('Update both names', value={'first_name': 'John', 'last_name': 'Doe'}),
+            OpenApiExample('Update first name only', value={'first_name': 'John'}),
+            OpenApiExample('Update last name only', value={'last_name': 'Smith'})
+        ]
+    )
+    def patch(self, request):
+        serializer = UserUpdateSerializer(request.user, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(UserProfileSerializer(request.user).data)  # Return full profile
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class UserListView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="List all users",
+        description="Get list of all active users",
+        responses={200: UserProfileSerializer(many=True)}
+    )
+    def get(self, request):
+        users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('first_name', 'last_name')
+        serializer = UserProfileSerializer(users, many=True)
+        return Response(serializer.data)
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Change password",
+        description="Change the current user's password",
+        request=ChangePasswordSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Password changed successfully",
+                examples=[
+                    OpenApiExample(
+                        'Success',
+                        value={'message': 'Password changed successfully'}
+                    )
+                ]
+            ),
+            400: OpenApiResponse(
+                description="Invalid password or validation errors",
+                examples=[
+                    OpenApiExample(
+                        'Invalid old password',
+                        value={'error': 'Invalid old password'}
+                    )
+                ]
+            ),
+            401: OpenApiResponse(description="Authentication required")
+        },
+        examples=[
+            OpenApiExample(
+                'Change password request',
+                value={
+                    'old_password': 'currentpass123',
+                    'new_password': 'newpass123',
+                    'confirm_password': 'newpass123'
+                },
+                request_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        serializer = ChangePasswordSerializer(
+            data=request.data, 
+            context={'user': request.user}  # Pass user for validation
+        )
+        if serializer.is_valid():
+            # Only business logic validation here
+            if not request.user.check_password(serializer.validated_data['old_password']):
+                return Response({'error': 'Invalid old password'}, 
+                            status=status.HTTP_400_BAD_REQUEST)
+            
+            # No more validation needed - serializer handled it
+            request.user.set_password(serializer.validated_data['new_password'])
+            request.user.save()
+            return Response({'message': 'Password changed successfully'})
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class LogoutView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Logout user",
+        description="Logout user by blacklisting the refresh token",
+        request=LogoutSerializer,
+        responses={200: OpenApiResponse(description="Logout successful")}
+    )
+    def post(self, request):
+        serializer = LogoutSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            refresh_token = serializer.validated_data['refresh']
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+            return Response({'message': 'Logout successful'})
+            
+        except TokenError as e:
+            return Response(
+                {'error': f'Token error: {str(e)}'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        except AttributeError:
+            return Response(
+                {'error': 'Blacklist not configured. Install rest_framework_simplejwt.token_blacklist'}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        except Exception as e:
+            return Response(
+                {'error': f'Unexpected error: {str(e)}'}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+            
+
+class AdminUserCreateView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Create new user (Admin only)",
+        description="Admin can create new users with initial password and role",
+        request=UserCreateSerializer,
+        responses={
+            201: UserListSerializer,
+            400: OpenApiResponse(description="Validation errors"),
+            403: OpenApiResponse(description="Admin access required")
+        },
+        examples=[
+            OpenApiExample(
+                'Create user request',
+                value={
+                    'email': 'newuser@example.com',
+                    'first_name': 'John',
+                    'last_name': 'Doe',
+                    'role': 'team_member',
+                    'password': 'securepass123',
+                    'confirm_password': 'securepass123'
+                },
+                request_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        serializer = UserCreateSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            return Response(
+                UserListSerializer(user).data, 
+                status=status.HTTP_201_CREATED
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class AdminUserListView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="List all users (Admin only)",
+        description="Get list of all users in the system",
+        responses={200: UserListSerializer(many=True)}
+    )
+    def get(self, request):
+        users = User.objects.all().order_by('-first_name')
+        serializer = UserListSerializer(users, many=True)
+        return Response(serializer.data)
+
+class AdminUserDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    def get_object(self, user_id):
+        try:
+            return User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return None
+    
+    @extend_schema(
+        summary="Get user details (Admin only)",
+        description="Get detailed information about a specific user",
+        responses={
+            200: UserListSerializer,
+            404: OpenApiResponse(description="User not found")
+        }
+    )
+    def get(self, request, user_id):
+        user = self.get_object(user_id)
+        if not user:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = UserListSerializer(user)
+        return Response(serializer.data)
+    
+    @extend_schema(
+        summary="Update user (Admin only)",
+        description="Admin can update user's name, role, and active status",
+        request=UserUpdateSerializer,
+        responses={
+            200: UserListSerializer,
+            404: OpenApiResponse(description="User not found")
+        }
+    )
+    def patch(self, request, user_id):
+        user = self.get_object(user_id)
+        if not user:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = UserUpdateSerializer(user, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(UserListSerializer(user).data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class AdminResetPasswordView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Reset user password (Admin only)",
+        description="Admin can reset any user's password",
+        request=AdminPasswordResetSerializer,  # Use serializer instead of inline schema
+        responses={
+            200: OpenApiResponse(
+                description="Password reset successfully",
+                examples=[OpenApiExample('Success', value={'message': 'Password reset successfully'})]
+            ),
+            400: OpenApiResponse(description="Validation errors"),
+            404: OpenApiResponse(description="User not found")
+        },
+        examples=[
+            OpenApiExample(
+                'Reset password request',
+                value={
+                    'new_password': 'newpassword123',
+                    'confirm_password': 'newpassword123'
+                },
+                request_only=True
+            )
+        ]
+    )
+    def post(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = AdminPasswordResetSerializer(
+            data=request.data, 
+            context={'user': user}
+        )
+        if serializer.is_valid():
+            user.set_password(serializer.validated_data['new_password'])
+            user.save()
+            return Response({'message': 'Password reset successfully'})
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
