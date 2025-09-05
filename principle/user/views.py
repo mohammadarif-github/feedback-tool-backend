@@ -266,6 +266,28 @@ class AdminUserDetailView(APIView):
             serializer.save()
             return Response(UserListSerializer(user).data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    @extend_schema(
+    summary="Delete user (Admin only)",
+    description="Admin can delete a user from the system. This action cannot be undone.",
+    responses={
+        200: OpenApiResponse(
+            description="User deleted successfully",
+            examples=[OpenApiExample('Success', value={'message': 'User deleted successfully'})]
+        ),
+        404: OpenApiResponse(description="User not found")
+        }
+    )
+    def delete(self, request, user_id):
+        user = self.get_object(user_id)
+        if not user:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        user_email = user.email
+        user.delete()
+        
+        return Response({
+            'message': f'User {user_email} deleted successfully'
+        }, status=status.HTTP_200_OK)
 
 class AdminResetPasswordView(APIView):
     permission_classes = [IsAuthenticated, IsBusinessAdmin]

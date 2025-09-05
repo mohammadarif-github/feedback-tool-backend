@@ -5,6 +5,7 @@ import pandas as pd
 from core.authentication import AdminSessionAuthentication
 from core.permissions import IsAdminUser
 from django.db import transaction
+from django.db.models import Count, Max
 from django.http import HttpResponse
 from django.shortcuts import render
 from drf_spectacular.openapi import OpenApiTypes
@@ -17,12 +18,15 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSet
+from user.models import User
 
-from .models import DotsCategory, DotsLabel
+from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel
 from .serializers import (CSVUploadSerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
-                          DotsGivenResponseSerializer)
+                          DotsGivenResponseSerializer,
+                          DotsSummaryResponseSerializer,
+                          DotsTransactionDetailSerializer)
 
 
 class DotsCategoryWithLabelsView(APIView):
@@ -80,22 +84,19 @@ class GiveDotsView(APIView):
             OpenApiExample(
                 'Give dots request',
                 value={
-                    "receiver_email": "colleague@example.com",
+                    "receiver_id": 2,
                     "comment": "Great teamwork and communication on the project!",
                     "details": [
                         {
-                            "category_name": "Creating Value",
-                            "label_text": "Envisioned a plan all the way through",
+                            "label_id": 1,
                             "dot_type_name": "thumbs_up"
                         },
                         {
-                            "category_name": "Communicating Well",
-                            "label_text": "Listened well",
-                            "dot_type_name": "okay"
+                            "label_id": 4,
+                            "dot_type_name": "ok"
                         },
                         {
-                            "category_name": "Safeguarding Value", 
-                            "label_text": "Held oneself accountable",
+                            "label_id": 5,
                             "dot_type_name": "thumbs_up"
                         }
                     ]
@@ -289,3 +290,261 @@ class DotsLabelViewSet(ViewSet):
             ])
         
         return response
+
+class UserDotsSummaryView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get comprehensive dots summary with sentiment breakdown",
+        description="Returns complete dots activity summary for specified user including dot type breakdowns (thumbs_up, okay, loop)",
+        responses={
+            200: DotsSummaryResponseSerializer,
+            404: OpenApiResponse(description="User not found")
+        }
+    )
+    def get(self, request, user_id):
+        # Get the target user
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # 1. Basic stats
+        total_dots_given = user.dots_given
+        total_dots_received = user.dots_received
+        
+        # 2. Dots breakdown by type
+        dots_given_by_type = DotsDetails.objects.filter(
+            dot__giver=user
+        ).values('dot_type__type').annotate(count=Count('id'))
+        
+        dots_received_by_type = DotsDetails.objects.filter(
+            dot__receiver=user
+        ).values('dot_type__type').annotate(count=Count('id'))
+        
+        # Convert to dict
+        given_breakdown = {item['dot_type__type']: item['count'] for item in dots_given_by_type}
+        received_breakdown = {item['dot_type__type']: item['count'] for item in dots_received_by_type}
+        
+        # 3. Last activity dates
+        last_given = DotsGiven.objects.filter(giver=user).aggregate(
+            last_date=Max('created_at')
+        )['last_date']
+        
+        last_received = DotsGiven.objects.filter(receiver=user).aggregate(
+            last_date=Max('created_at')
+        )['last_date']
+        
+        # 4. Top 3 users I received dots from (with sentiment breakdown)
+        top_givers_data = DotsDetails.objects.filter(
+            dot__receiver=user
+        ).values(
+            'dot__giver__id', 'dot__giver__email', 'dot__giver__first_name', 
+            'dot__giver__last_name', 'dot_type__type'
+        ).annotate(count=Count('id'))
+        
+        # Group by giver and calculate totals
+        giver_stats = {}
+        for item in top_givers_data:
+            giver_id = item['dot__giver__id']
+            if giver_id not in giver_stats:
+                giver_stats[giver_id] = {
+                    'id': giver_id,
+                    'email': item['dot__giver__email'],
+                    'first_name': item['dot__giver__first_name'],
+                    'last_name': item['dot__giver__last_name'],
+                    'thumbs_up_count': 0,
+                    'ok_count': 0,
+                    'loop_count': 0,
+                    'total_dots': 0
+                }
+            
+            dot_type = item['dot_type__type']
+            count = item['count']
+            if dot_type == 'thumbs_up':
+                giver_stats[giver_id]['thumbs_up_count'] = count
+            elif dot_type == 'ok':
+                giver_stats[giver_id]['ok_count'] = count
+            elif dot_type == 'loop':
+                giver_stats[giver_id]['loop_count'] = count
+            
+            giver_stats[giver_id]['total_dots'] += count
+        
+        # Sort and get top 3
+        top_givers = sorted(giver_stats.values(), key=lambda x: x['total_dots'], reverse=True)[:3]
+        
+        # Add full_name to each
+        for giver in top_givers:
+            giver['full_name'] = f"{giver['first_name']} {giver['last_name']}".strip() or giver['email'].split('@')[0]
+        
+        # 5. Top 3 users I gave dots to (similar logic)
+        top_receivers_data = DotsDetails.objects.filter(
+            dot__giver=user
+        ).values(
+            'dot__receiver__id', 'dot__receiver__email', 'dot__receiver__first_name',
+            'dot__receiver__last_name', 'dot_type__type'
+        ).annotate(count=Count('id'))
+        
+        receiver_stats = {}
+        for item in top_receivers_data:
+            receiver_id = item['dot__receiver__id']
+            if receiver_id not in receiver_stats:
+                receiver_stats[receiver_id] = {
+                    'id': receiver_id,
+                    'email': item['dot__receiver__email'],
+                    'first_name': item['dot__receiver__first_name'],
+                    'last_name': item['dot__receiver__last_name'],
+                    'thumbs_up_count': 0,
+                    'ok_count': 0,
+                    'loop_count': 0,
+                    'total_dots': 0
+                }
+            
+            dot_type = item['dot_type__type']
+            count = item['count']
+            if dot_type == 'thumbs_up':
+                receiver_stats[receiver_id]['thumbs_up_count'] = count
+            elif dot_type == 'ok':
+                receiver_stats[receiver_id]['ok_count'] = count
+            elif dot_type == 'loop':
+                receiver_stats[receiver_id]['loop_count'] = count
+                
+            receiver_stats[receiver_id]['total_dots'] += count
+        
+        top_receivers = sorted(receiver_stats.values(), key=lambda x: x['total_dots'], reverse=True)[:3]
+        
+        for receiver in top_receivers:
+            receiver['full_name'] = f"{receiver['first_name']} {receiver['last_name']}".strip() or receiver['email'].split('@')[0]
+        
+        # 6. Top 10 attributes I received (with sentiment breakdown)
+        top_received_attr_data = DotsDetails.objects.filter(
+            dot__receiver=user
+        ).values(
+            'label__label', 'label__category__name', 'dot_type__type'
+        ).annotate(count=Count('id'))
+        
+        # Group attributes
+        attr_received_stats = {}
+        for item in top_received_attr_data:
+            key = (item['label__label'], item['label__category__name'])
+            if key not in attr_received_stats:
+                attr_received_stats[key] = {
+                    'label_text': item['label__label'],
+                    'category_name': item['label__category__name'],
+                    'thumbs_up_count': 0,
+                    'ok_count': 0,
+                    'loop_count': 0,
+                    'total_count': 0
+                }
+            
+            dot_type = item['dot_type__type']
+            count = item['count']
+            if dot_type == 'thumbs_up':
+                attr_received_stats[key]['thumbs_up_count'] = count
+            elif dot_type == 'ok':
+                attr_received_stats[key]['ok_count'] = count
+            elif dot_type == 'loop':
+                attr_received_stats[key]['loop_count'] = count
+                
+            attr_received_stats[key]['total_count'] += count
+        
+        top_received_attrs = sorted(attr_received_stats.values(), key=lambda x: x['total_count'], reverse=True)[:10]
+        
+        # 7. Top 10 attributes I gave (similar logic)
+        top_given_attr_data = DotsDetails.objects.filter(
+            dot__giver=user
+        ).values(
+            'label__label', 'label__category__name', 'dot_type__type'
+        ).annotate(count=Count('id'))
+        
+        attr_given_stats = {}
+        for item in top_given_attr_data:
+            key = (item['label__label'], item['label__category__name'])
+            if key not in attr_given_stats:
+                attr_given_stats[key] = {
+                    'label_text': item['label__label'],
+                    'category_name': item['label__category__name'], 
+                    'thumbs_up_count': 0,
+                    'ok_count': 0,
+                    'loop_count': 0,
+                    'total_count': 0
+                }
+                
+            dot_type = item['dot_type__type']
+            count = item['count']
+            if dot_type == 'thumbs_up':
+                attr_given_stats[key]['thumbs_up_count'] = count
+            elif dot_type == 'ok':
+                attr_given_stats[key]['ok_count'] = count
+            elif dot_type == 'loop':
+                attr_given_stats[key]['loop_count'] = count
+                
+            attr_given_stats[key]['total_count'] += count
+            
+        top_given_attrs = sorted(attr_given_stats.values(), key=lambda x: x['total_count'], reverse=True)[:10]
+        
+        # Prepare response - Summary only
+        response_data = {
+            'total_dots_given': total_dots_given,
+            'total_dots_received': total_dots_received,
+            'dots_given_by_type': given_breakdown,
+            'dots_received_by_type': received_breakdown,
+            'last_dot_given': last_given,
+            'last_dot_received': last_received,
+            
+            'most_dots_received_from': top_givers,
+            'most_dots_given_to': top_receivers,
+            
+            'top_attributes_received': top_received_attrs,
+            'top_attributes_given': top_given_attrs,
+        }
+        
+        return Response(response_data)
+
+class UserDotsReceivedDetailsView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get dots received transaction details",
+        description="Returns detailed list of dots received by the user",
+        responses={200: DotsTransactionDetailSerializer(many=True)},
+    )
+    def get(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get all dots received
+        dots_received = DotsGiven.objects.filter(
+            receiver=user
+        ).select_related('giver', 'receiver').prefetch_related(
+            'details__label__category', 'details__dot_type'
+        ).order_by('-created_at')
+        
+        serializer = DotsTransactionDetailSerializer(dots_received, many=True)
+        return Response(serializer.data)
+
+class UserDotsGivenDetailsView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get dots given transaction details", 
+        description="Returns detailed list of dots given by the user",
+        responses={200: DotsTransactionDetailSerializer(many=True)},
+    )
+    def get(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get all dots given
+        dots_given = DotsGiven.objects.filter(
+            giver=user
+        ).select_related('giver', 'receiver').prefetch_related(
+            'details__label__category', 'details__dot_type'
+        ).order_by('-created_at')
+        
+        serializer = DotsTransactionDetailSerializer(dots_given, many=True)
+        return Response(serializer.data)
