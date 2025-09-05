@@ -1,5 +1,19 @@
 from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from .views import (DotsCategoryWithLabelsView, DotsLabelViewSet, GiveDotsView,
+                    UserDotsGivenDetailsView, UserDotsReceivedDetailsView,
+                    UserDotsSummaryView)
+
+router = DefaultRouter()
+router.register(r'csv/dots-label-upload', DotsLabelViewSet, basename='dots-label-upload')
 
 urlpatterns = [
+    path('', include(router.urls)),
+    path('categories-with-labels/', DotsCategoryWithLabelsView.as_view(), name='categories-with-labels'),
+    path('give-dots/', GiveDotsView.as_view(), name='give-dots'),
     
+    path('users/<int:user_id>/summary/', UserDotsSummaryView.as_view(), name='user-dots-summary'),
+    path('users/<int:user_id>/received/', UserDotsReceivedDetailsView.as_view(), name='user-dots-received'),
+    path('users/<int:user_id>/given/', UserDotsGivenDetailsView.as_view(), name='user-dots-given'),
 ]
