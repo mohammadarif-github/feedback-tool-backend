@@ -10,7 +10,6 @@ python manage.py migrate
 
 uwsgi \
     --socket :9000 \
-    --http :8000 \
     --workers 4 \
     --threads 2 \
     --master \
