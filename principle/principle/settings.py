@@ -14,6 +14,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import structlog
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -264,3 +265,101 @@ MEDIA_URL = '/static/media/'
 
 MEDIA_ROOT = '/vol/web/media'
 STATIC_ROOT = '/vol/web/static'
+
+LOG_DIR = '/var/log'
+
+STRUCTLOG_PROCESSORS = [
+    structlog.processors.TimeStamper(fmt="iso"),
+    structlog.stdlib.add_log_level,
+    structlog.stdlib.PositionalArgumentsFormatter(),
+    structlog.processors.StackInfoRenderer(),
+    structlog.processors.format_exc_info,
+    structlog.processors.UnicodeDecoder(),
+    structlog.processors.JSONRenderer(),   # This outputs JSON logs!
+]
+
+structlog.configure(
+    processors=STRUCTLOG_PROCESSORS,
+    context_class=dict,
+    logger_factory=structlog.stdlib.LoggerFactory(),
+    wrapper_class=structlog.stdlib.BoundLogger,
+    cache_logger_on_first_use=True,
+)
+
+# Base logging configuration
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {
+            '()': structlog.stdlib.ProcessorFormatter,
+            'processor': structlog.processors.JSONRenderer(),
+            'foreign_pre_chain': STRUCTLOG_PROCESSORS[:-1],  # Exclude JSONRenderer itself
+        },
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'level': 'INFO',
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+    },
+    'loggers': {
+        'api.security': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'api.business': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'api.csv_operations': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'api.authentication': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'api.database': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
+
+
+# Only add file handlers if not in CI environment
+if not os.environ.get('GITHUB_ACTIONS'):
+    LOGGING['handlers']['info_file'] = {
+        'level': 'INFO',
+        'class': 'logging.handlers.TimedRotatingFileHandler',
+        'filename': f'{LOG_DIR}/api_info.log',
+        'formatter': 'json',
+        'when': 'midnight',
+        'interval': 30,
+        'backupCount': 1,
+    }
+
+    LOGGING['handlers']['error_file'] = {
+        'level': 'ERROR',
+        'class': 'logging.handlers.TimedRotatingFileHandler',
+        'filename': f'{LOG_DIR}/api_error.log',
+        'formatter': 'json',
+        'when': 'midnight',
+        'interval': 30,
+        'backupCount': 1,
+    }
+
+    # Add file handlers to the logger
+    for logger in LOGGING['loggers']:
+        LOGGING['loggers'][logger]['handlers'].extend(['info_file', 'error_file'])
