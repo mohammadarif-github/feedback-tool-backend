@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   app:
-    image: nai19/principle-backend:${APP_VERSION}
+    image: "pato102584/feedback-tool:${APP_VERSION}"
     restart: always
     volumes:
       - static-data-prod:/vol/web
@@ -15,9 +15,6 @@ services:
       - DB_PASS=${DB_PASS}
       - SECRET_KEY=${SECRET_KEY}
       - ALLOWED_HOSTS=${ALLOWED_HOSTS}
-      - DEBUG=0
-      - CORS_ALLOW_ALL_ORIGINS=0
-      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
     depends_on:
       - db
     healthcheck:
