@@ -31,7 +31,7 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           SHA="${{ github.sha }}"
-          if [[ "${GITHUB_REF_NAME}" == "main" ]]; then
+          if [[ "${GITHUB_REF_NAME}" == "main" ]]; then 
             TAGS="pato102584/feedback-tool:prod,pato102584/feedback-tool:latest,pato102584/feedback-tool:commit-${SHA},pato102584/feedback-tool:${VERSION}"
             PRIMARY_TAG="pato102584/feedback-tool:${VERSION}"
           elif [[ "${GITHUB_REF_NAME}" == "develop" ]]; then
@@ -58,3 +58,48 @@ jobs:
           echo "🐳 Built and pushed Docker image:"
           echo "Primary tag: ${{ steps.set_tags.outputs.primary_tag }}"
           echo "All tags: ${{ steps.set_tags.outputs.tags }}"
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    env:
+      VERSION: ${{ needs.build-and-push.outputs.image_version }}
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          eval "$(ssh-agent -s)"
+          ssh-add ~/.ssh/id_rsa
+
+      - name: Deploy to VPS
+        run: |
+          ssh -o StrictHostKeyChecking=no naima@82.197.94.179 <<EOF
+            set -e
+            echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USER }}" --password-stdin || echo "Docker login failed"
+          
+            if [ "${{ github.ref_name }}" = "main" ]; then
+              cd /home/naima/ai-reputation-monitor-be
+
+              echo "Pulling github code..."
+              git pull origin main || echo "Git pull failed"
+
+              # Update version in .env
+              sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}/" .env
+
+              echo "Pulling image..."
+              docker-compose -f docker-compose-deploy.yml pull app || echo "Pull failed"
+
+              echo "Bringing containers up..."
+              docker-compose -f docker-compose-deploy.yml up -d || echo "Up failed"
+
+              echo "Production deployment completed successfully."
+
+            else
+              echo "This action is only configured for main or develop."
+              exit 0
+            fi
+          EOF
