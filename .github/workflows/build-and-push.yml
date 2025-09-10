@@ -82,7 +82,7 @@ jobs:
             echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USER }}" --password-stdin || echo "Docker login failed"
           
             if [ "${{ github.ref_name }}" = "main" ]; then
-              cd /home/naima/ai-reputation-monitor-be
+              cd /home/naima/internal-feedback-tool-be
 
               echo "Pulling github code..."
               git pull origin main || echo "Git pull failed"
@@ -91,10 +91,10 @@ jobs:
               sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}/" .env
 
               echo "Pulling image..."
-              docker-compose -f docker-compose-deploy.yml pull app || echo "Pull failed"
+              docker-compose -f docker-compose.prod.yml pull app || echo "Pull failed"
 
               echo "Bringing containers up..."
-              docker-compose -f docker-compose-deploy.yml up -d || echo "Up failed"
+              docker-compose -f docker-compose.prod.yml up -d || echo "Up failed"
 
               echo "Production deployment completed successfully."
 
