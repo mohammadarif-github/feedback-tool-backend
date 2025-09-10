@@ -60,59 +60,61 @@ class DotsDetailsCreateSerializer(serializers.Serializer):
         return attrs
 
 class DotsGivenCreateSerializer(serializers.Serializer):
-    receiver_id = serializers.IntegerField()
+    receiver_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        min_length=1,
+    )
     comment = serializers.CharField(max_length=1000, required=False, allow_blank=True)
     details = DotsDetailsCreateSerializer(many=True)
 
-    def validate_receiver_id(self, value):
-        try:
-            User.objects.get(id=value, is_active=True)
-        except User.DoesNotExist:
-            raise serializers.ValidationError("User with this ID not found or inactive")
-        return value
-    
-    def validate_details(self, value):
-        if not value:
-            raise serializers.ValidationError("At least one dot detail is required")
-        if len(value) > 5:
-            raise serializers.ValidationError("Maximum 5 dot details allowed")
+    def validate_receiver_ids(self, value):
+        # Check all receivers exist and are active
+        existing_users = User.objects.filter(id__in=value, is_active=True)
+        if len(existing_users) != len(value):
+            existing_ids = set(existing_users.values_list('id', flat=True))
+            invalid_ids = set(value) - existing_ids
+            raise serializers.ValidationError(f"Users not found or inactive: {list(invalid_ids)}")
         
-        label_ids = [detail['label_id'] for detail in value]
-        duplicates = [x for x in set(label_ids) if label_ids.count(x) > 1]
-        if duplicates:
-            raise serializers.ValidationError(f"Duplicate attributes not allowed: {duplicates}")
+        # Check for duplicates
+        if len(set(value)) != len(value):
+            raise serializers.ValidationError("Duplicate receiver IDs not allowed")
         
         return value
     
     def validate(self, attrs):
         request = self.context.get('request')
-        if request and attrs['receiver_id'] == request.user.id:
+        if request and request.user.id in attrs['receiver_ids']:
             raise serializers.ValidationError("You cannot give dots to yourself")
         return attrs
     
     def create(self, validated_data):
         request = self.context.get('request')
         details_data = validated_data.pop('details')
+        receiver_ids = validated_data.pop('receiver_ids')
 
-        # Get receiver by ID
-        receiver = User.objects.get(id=validated_data['receiver_id'])
-
-        # Create DotsGiven
-        dots_given = DotsGiven.objects.create(
-            giver=request.user,
-            receiver=receiver,
-            comment=validated_data.get('comment', '')
-        )
+        created_dots = []
         
-        # Create DotsDetails using the validated objects
-        for detail_data in details_data:
-            DotsDetails.objects.create(
-                dot=dots_given,
-                label=detail_data['_label_obj'],
-                dot_type=detail_data['_dot_type_obj']
+        # Create separate DotsGiven record for each receiver
+        for receiver_id in receiver_ids:
+            receiver = User.objects.get(id=receiver_id)
+            
+            dots_given = DotsGiven.objects.create(
+                giver=request.user,
+                receiver=receiver,
+                comment=validated_data.get('comment', '')
             )
+            
+            # Create DotsDetails for this specific dots_given
+            for detail_data in details_data:
+                DotsDetails.objects.create(
+                    dot=dots_given,
+                    label=detail_data['_label_obj'],
+                    dot_type=detail_data['_dot_type_obj']
+                )
+            
+            created_dots.append(dots_given)
         
-        return dots_given
+        return created_dots  # Return list instead of single object
     
 class DotsDetailsResponseSerializer(serializers.ModelSerializer):
     label_id = serializers.IntegerField()
@@ -141,6 +143,34 @@ class DotsGivenResponseSerializer(serializers.ModelSerializer):
     
     def get_receiver_name(self, obj):
         return f"{obj.receiver.first_name} {obj.receiver.last_name}".strip() or obj.receiver.email.split('@')[0]
+    
+class DotsGivenMultiResponseSerializer(serializers.Serializer):
+    total_recipients = serializers.IntegerField()
+    total_dots_given = serializers.IntegerField()
+    giver_id = serializers.IntegerField()
+    giver_name = serializers.CharField()
+    giver_email = serializers.CharField()
+    comment = serializers.CharField()
+    recipients = DotsGivenResponseSerializer(many=True)
+    created_at = serializers.DateTimeField()
+    
+    def to_representation(self, dots_list):
+        if not dots_list:
+            return {}
+            
+        first_dot = dots_list[0]
+        total_details = sum(dot.details.count() for dot in dots_list)
+        
+        return {
+            'total_recipients': len(dots_list),
+            'total_dots_given': total_details,
+            'giver_id': first_dot.giver.id,
+            'giver_name': f"{first_dot.giver.first_name} {first_dot.giver.last_name}".strip() or first_dot.giver.email.split('@')[0],
+            'giver_email': first_dot.giver.email,
+            'comment': first_dot.comment,
+            'recipients': [DotsGivenResponseSerializer(dot).data for dot in dots_list],
+            'created_at': first_dot.created_at
+        }
     
 class DotsTransactionDetailSerializer(serializers.ModelSerializer):
     giver_name = serializers.SerializerMethodField()

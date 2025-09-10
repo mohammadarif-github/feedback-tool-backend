@@ -24,6 +24,7 @@ from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel
 from .serializers import (CSVUploadSerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
+                          DotsGivenMultiResponseSerializer,
                           DotsGivenResponseSerializer,
                           DotsSummaryResponseSerializer,
                           DotsTransactionDetailSerializer)
@@ -73,18 +74,18 @@ class GiveDotsView(APIView):
     permission_classes = [IsAuthenticated]
     
     @extend_schema(
-        summary="Give dots to a colleague",
-        description="Give recognition dots to another user using category names, label text, and dot type names",
+        summary="Give dots to colleagues (single or multiple)",
+        description="Give recognition dots to one or more users using the same feedback details. Supports both single and multi-recipient dots giving.",
         request=DotsGivenCreateSerializer,
         responses={
-            201: DotsGivenResponseSerializer,
+            201: DotsGivenMultiResponseSerializer,
             400: OpenApiResponse(description="Validation errors")
         },
         examples=[
             OpenApiExample(
-                'Give dots request',
+                'Give dots to single user',
                 value={
-                    "receiver_id": 2,
+                    "receiver_ids": [2],
                     "comment": "Great teamwork and communication on the project!",
                     "details": [
                         {
@@ -94,10 +95,28 @@ class GiveDotsView(APIView):
                         {
                             "label_id": 4,
                             "dot_type_name": "ok"
+                        }
+                    ]
+                },
+                request_only=True
+            ),
+            OpenApiExample(
+                'Give dots to multiple users',
+                value={
+                    "receiver_ids": [2, 3, 5],
+                    "comment": "Excellent collaboration on the sprint retrospective!",
+                    "details": [
+                        {
+                            "label_id": 1,
+                            "dot_type_name": "thumbs_up"
                         },
                         {
-                            "label_id": 5,
-                            "dot_type_name": "thumbs_up"
+                            "label_id": 7,
+                            "dot_type_name": "ok"
+                        },
+                        {
+                            "label_id": 12,
+                            "dot_type_name": "loop"
                         }
                     ]
                 },
@@ -109,24 +128,23 @@ class GiveDotsView(APIView):
         serializer = DotsGivenCreateSerializer(data=request.data, context={'request': request})
         
         if serializer.is_valid():
-            dots_given = serializer.save()
+            dots_list = serializer.save()  # List of objects
             
-            # Count the number of details given
-            details_count = dots_given.details.count()
+            # Calculate total details across all recipients
+            total_details = sum(dot.details.count() for dot in dots_list)
             
-            # Update user dot counts based on number of details
-            request.user.dots_given += details_count
+            # Update giver's total count once
+            request.user.dots_given += total_details
             request.user.save()
             
-            dots_given.receiver.dots_received += details_count
-            dots_given.receiver.save()
+            # Update each receiver's count
+            for dots_given in dots_list:
+                details_count = dots_given.details.count()
+                dots_given.receiver.dots_received += details_count
+                dots_given.receiver.save()
             
-            # Return detailed response
-            response_serializer = DotsGivenResponseSerializer(dots_given)
+            response_serializer = DotsGivenMultiResponseSerializer(dots_list)
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
 
 class DotsLabelViewSet(ViewSet):
     authentication_classes = [AdminSessionAuthentication]
