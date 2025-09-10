@@ -266,7 +266,7 @@ MEDIA_URL = '/static/media/'
 MEDIA_ROOT = '/vol/web/media'
 STATIC_ROOT = '/vol/web/static'
 
-LOG_DIR = '/var/log'
+LOG_DIR = '/app/logs'
 
 STRUCTLOG_PROCESSORS = [
     structlog.processors.TimeStamper(fmt="iso"),
