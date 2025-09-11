@@ -55,7 +55,7 @@ jobs:
         run: docker compose run --rm -e GITHUB_ACTIONS=true app sh -c "python manage.py check"
 
       - name: Test Migrations
-        run: docker compose run --rm app sh -c "python manage.py makemigrations --check"
+        run: docker compose run --rm -e GITHUB_ACTIONS=true app sh -c "python manage.py makemigrations --check"
 
       - name: Cleanup
         if: always()
