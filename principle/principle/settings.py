@@ -108,6 +108,7 @@ else:
     CORS_ALLOWED_ORIGINS = [
         'http://localhost:3000',
         'http://82.197.94.179',
+        'https://dot-app.patoexpectsspeed.com'
     ]
 
 # CSRF Protection - Should also be environment-based
@@ -117,11 +118,13 @@ if DEBUG:
         'http://localhost:3000',        
         'http://localhost:5173',      
         'http://127.0.0.1:3000',
-        'http://82.197.94.179'
+        'http://82.197.94.179',
+        'https://dot-app.patoexpectsspeed.com'
     ]
 else:
     # Production: Only production domains
     CSRF_TRUSTED_ORIGINS = [
+        'https://dot-app.patoexpectsspeed.com'
     ]
 
 # Cookie Security Settings (Always Active)
