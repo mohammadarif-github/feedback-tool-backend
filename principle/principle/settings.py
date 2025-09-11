@@ -266,12 +266,7 @@ MEDIA_URL = '/static/media/'
 MEDIA_ROOT = '/vol/web/media'
 STATIC_ROOT = '/vol/web/static'
 
-LOG_DIR = '/tmp' if os.environ.get('GITHUB_ACTIONS') else '/app/logs' #nosec
-
-# Create logs directory only in production (not in CI)
-if not os.environ.get('GITHUB_ACTIONS'):
-    if LOG_DIR != '/tmp' and not os.path.exists(LOG_DIR): #nosec
-        os.makedirs(LOG_DIR, exist_ok=True)
+LOG_DIR = '/app/logs'
 
 STRUCTLOG_PROCESSORS = [
     structlog.processors.TimeStamper(fmt="iso"),
