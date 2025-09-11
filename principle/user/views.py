@@ -1,3 +1,4 @@
+import structlog
 from core.permissions import IsBusinessAdmin
 from drf_spectacular.openapi import OpenApiResponse
 from drf_spectacular.utils import OpenApiExample, extend_schema
@@ -19,6 +20,8 @@ from .serializers import (AdminPasswordResetSerializer,
                           TokenRefreshSerializer, UserCreateSerializer,
                           UserListSerializer, UserProfileSerializer,
                           UserUpdateSerializer)
+
+logger = structlog.get_logger("api.authentication")
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):

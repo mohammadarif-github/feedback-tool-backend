@@ -26,6 +26,13 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         token['email'] = user.email
         token['role'] = user.role
         return token
+    
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        data['user_id'] = self.user.id
+        data['email'] = self.user.email
+        data['role'] = self.user.role
+        return data
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(
