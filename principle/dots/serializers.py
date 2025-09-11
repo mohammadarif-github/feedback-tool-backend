@@ -226,3 +226,36 @@ class DotsSummaryResponseSerializer(serializers.Serializer):
     # Detailed transactions
     dots_received_details = DotsTransactionDetailSerializer(many=True)
     dots_given_details = DotsTransactionDetailSerializer(many=True)
+    
+class DotsCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DotsCategory
+        fields = ['id', 'name']
+        
+    def validate_name(self, value):
+        # Check for duplicates, excluding current instance if updating
+        queryset = DotsCategory.objects.filter(name__iexact=value)
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        
+        if queryset.exists():
+            raise serializers.ValidationError("A category with this name already exists.")
+        return value
+
+class DotsLabelSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DotsLabel
+        fields = ['id', 'category', 'label']
+        
+    def validate(self, data):
+        # Check for duplicate label within same category
+        queryset = DotsLabel.objects.filter(
+            category=data['category'], 
+            label__iexact=data['label']
+        )
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+            
+        if queryset.exists():
+            raise serializers.ValidationError("This label already exists in the selected category.")
+        return data

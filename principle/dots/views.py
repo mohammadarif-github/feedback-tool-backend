@@ -3,7 +3,7 @@ import csv
 
 import pandas as pd
 from core.authentication import AdminSessionAuthentication
-from core.permissions import IsAdminUser
+from core.permissions import IsAdminUser, IsBusinessAdmin
 from django.db import transaction
 from django.db.models import Count, Max
 from django.http import HttpResponse
@@ -21,12 +21,11 @@ from rest_framework.viewsets import ViewSet
 from user.models import User
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel
-from .serializers import (CSVUploadSerializer,
+from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
                           DotsGivenMultiResponseSerializer,
-                          DotsGivenResponseSerializer,
-                          DotsSummaryResponseSerializer,
+                          DotsLabelSerializer, DotsSummaryResponseSerializer,
                           DotsTransactionDetailSerializer)
 
 
@@ -566,3 +565,216 @@ class UserDotsGivenDetailsView(APIView):
         
         serializer = DotsTransactionDetailSerializer(dots_given, many=True)
         return Response(serializer.data)
+
+class DotsCategoryCreateView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Create a new dots category",
+        description="Create a new category for organizing dots labels. Only admin users can create categories.",
+        request=DotsCategorySerializer,
+        responses={
+            201: DotsCategorySerializer,
+            400: OpenApiResponse(description="Validation errors"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required")
+        },
+        examples=[
+            OpenApiExample(
+                'Create category request',
+                value={
+                    "name": "Leadership"
+                },
+                request_only=True
+            ),
+            OpenApiExample(
+                'Create category response',
+                value={
+                    "id": 5,
+                    "name": "Leadership"
+                },
+                response_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        # Create category
+        serializer = DotsCategorySerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class DotsCategoryDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Update an existing dots category",
+        description="Update the name of an existing dots category. Only admin users can update categories.",
+        request=DotsCategorySerializer,
+        responses={
+            200: DotsCategorySerializer,
+            400: OpenApiResponse(description="Validation errors"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required"),
+            404: OpenApiResponse(description="Category not found")
+        },
+        examples=[
+            OpenApiExample(
+                'Update category request',
+                value={
+                    "name": "Leadership & Management"
+                },
+                request_only=True
+            ),
+            OpenApiExample(
+                'Update category response',
+                value={
+                    "id": 5,
+                    "name": "Leadership & Management"
+                },
+                response_only=True
+            )
+        ]
+    )
+    def patch(self, request, pk):
+        # Update category
+        try:
+            category = DotsCategory.objects.get(pk=pk)
+        except DotsCategory.DoesNotExist:
+            return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = DotsCategorySerializer(category, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    @extend_schema(
+        summary="Delete a dots category",
+        description="Delete an existing dots category and all its associated labels. Only admin users can delete categories.",
+        responses={
+            204: OpenApiResponse(description="Category deleted successfully"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required"),
+            404: OpenApiResponse(description="Category not found")
+        }
+    )
+    def delete(self, request, pk):
+        # Delete category
+        try:
+            category = DotsCategory.objects.get(pk=pk)
+            category.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except DotsCategory.DoesNotExist:
+            return Response({'error': 'Category not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+class DotsLabelCreateView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Create a new dots label",
+        description="Create a new label within a specific category. Only admin users can create labels.",
+        request=DotsLabelSerializer,
+        responses={
+            201: DotsLabelSerializer,
+            400: OpenApiResponse(description="Validation errors"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required")
+        },
+        examples=[
+            OpenApiExample(
+                'Create label request',
+                value={
+                    "category": 1,
+                    "label": "Showed great initiative"
+                },
+                request_only=True
+            ),
+            OpenApiExample(
+                'Create label response',
+                value={
+                    "id": 15,
+                    "category": 1,
+                    "label": "Showed great initiative"
+                },
+                response_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        # Create label
+        serializer = DotsLabelSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class DotsLabelDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    @extend_schema(
+        summary="Update an existing dots label",
+        description="Update the text or category of an existing dots label. Only admin users can update labels.",
+        request=DotsLabelSerializer,
+        responses={
+            200: DotsLabelSerializer,
+            400: OpenApiResponse(description="Validation errors"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required"),
+            404: OpenApiResponse(description="Label not found")
+        },
+        examples=[
+            OpenApiExample(
+                'Update label request',
+                value={
+                    "category": 2,
+                    "label": "Demonstrated exceptional initiative"
+                },
+                request_only=True
+            ),
+            OpenApiExample(
+                'Update label response',
+                value={
+                    "id": 15,
+                    "category": 2,
+                    "label": "Demonstrated exceptional initiative"
+                },
+                response_only=True
+            )
+        ]
+    )
+    def patch(self, request, pk):
+        # Update label
+        try:
+            label = DotsLabel.objects.get(pk=pk)
+        except DotsLabel.DoesNotExist:
+            return Response({'error': 'Label not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = DotsLabelSerializer(label, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    @extend_schema(
+        summary="Delete a dots label",
+        description="Delete an existing dots label. Only admin users can delete labels. Note: This may affect existing dots that reference this label.",
+        responses={
+            204: OpenApiResponse(description="Label deleted successfully"),
+            401: OpenApiResponse(description="Authentication required"),
+            403: OpenApiResponse(description="Admin access required"),
+            404: OpenApiResponse(description="Label not found")
+        }
+    )
+    def delete(self, request, pk):
+        # Delete label
+        try:
+            label = DotsLabel.objects.get(pk=pk)
+            label.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except DotsLabel.DoesNotExist:
+            return Response({'error': 'Label not found'}, status=status.HTTP_404_NOT_FOUND)
