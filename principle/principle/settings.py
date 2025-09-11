@@ -363,13 +363,3 @@ if not os.environ.get('GITHUB_ACTIONS'):
     # Add file handlers to the logger
     for logger in LOGGING['loggers']:
         LOGGING['loggers'][logger]['handlers'].extend(['info_file', 'error_file'])
-        
-        
-print(f"GITHUB_ACTIONS value: '{os.environ.get('GITHUB_ACTIONS')}'")
-print(f"All CI-related env vars: {[(k,v) for k,v in os.environ.items() if 'GITHUB' in k or 'CI' in k]}")
-
-if not os.environ.get('GITHUB_ACTIONS'):
-    print("File logging will be enabled")
-    # Your file handler code
-else:
-    print("File logging disabled - CI detected")
