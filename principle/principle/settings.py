@@ -268,9 +268,10 @@ STATIC_ROOT = '/vol/web/static'
 
 LOG_DIR = '/tmp' if os.environ.get('GITHUB_ACTIONS') else '/app/logs' #nosec
 
-# Create logs directory if it doesn't exist (only in non-CI environments)
-if not os.environ.get('GITHUB_ACTIONS') and not os.path.exists(LOG_DIR):
-    os.makedirs(LOG_DIR, exist_ok=True)
+# Create logs directory only in production (not in CI)
+if not os.environ.get('GITHUB_ACTIONS'):
+    if LOG_DIR != '/tmp' and not os.path.exists(LOG_DIR): #nosec
+        os.makedirs(LOG_DIR, exist_ok=True)
 
 STRUCTLOG_PROCESSORS = [
     structlog.processors.TimeStamper(fmt="iso"),
