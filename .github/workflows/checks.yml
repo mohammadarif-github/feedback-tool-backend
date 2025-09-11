@@ -52,7 +52,7 @@ jobs:
         run: docker compose run --rm -e GITHUB_ACTIONS=true app sh -c "python manage.py wait_for_db && python manage.py test"
 
       - name: Test Django Check
-        run: docker compose run --rm app sh -c "python manage.py check"
+        run: docker compose run --rm -e GITHUB_ACTIONS=true app sh -c "python manage.py check"
 
       - name: Test Migrations
         run: docker compose run --rm app sh -c "python manage.py makemigrations --check"
