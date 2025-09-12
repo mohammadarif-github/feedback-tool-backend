@@ -1,5 +1,6 @@
 # dots/views.py
 import csv
+import logging
 
 import pandas as pd
 from core.authentication import AdminSessionAuthentication
@@ -19,6 +20,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSet
 from user.models import User
+
+# Set up logger
+logger = logging.getLogger('api.business')
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel
 from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
@@ -124,26 +128,40 @@ class GiveDotsView(APIView):
         ]
     )
     def post(self, request):
-        serializer = DotsGivenCreateSerializer(data=request.data, context={'request': request})
+        logger.info(f"GiveDotsView called by user {request.user.id} with {len(request.data.get('receiver_ids', []))} recipients")
         
-        if serializer.is_valid():
-            dots_list = serializer.save()  # List of objects
+        try:
+            serializer = DotsGivenCreateSerializer(data=request.data, context={'request': request})
             
-            # Calculate total details across all recipients
-            total_details = sum(dot.details.count() for dot in dots_list)
-            
-            # Update giver's total count once
-            request.user.dots_given += total_details
-            request.user.save()
-            
-            # Update each receiver's count
-            for dots_given in dots_list:
-                details_count = dots_given.details.count()
-                dots_given.receiver.dots_received += details_count
-                dots_given.receiver.save()
-            
-            response_serializer = DotsGivenMultiResponseSerializer(dots_list)
-            return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+            if serializer.is_valid():
+                dots_list = serializer.save()
+                logger.info(f"Successfully created {len(dots_list)} dots records")
+                
+                # Calculate total details across all recipients
+                total_details = sum(dot.details.count() for dot in dots_list)
+                
+                # Update giver's total count once
+                request.user.dots_given += total_details
+                request.user.save()
+                
+                # Update each receiver's count
+                for dots_given in dots_list:
+                    details_count = dots_given.details.count()
+                    dots_given.receiver.dots_received += details_count
+                    dots_given.receiver.save()
+                
+                response_serializer = DotsGivenMultiResponseSerializer(dots_list)
+                return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+            else:
+                logger.error(f"GiveDotsView validation failed: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+                
+        except Exception as e:
+            logger.error(f"GiveDotsView exception: {str(e)}", exc_info=True)
+            return Response(
+                {'error': 'An unexpected error occurred'}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
 
 class DotsLabelViewSet(ViewSet):
     authentication_classes = [AdminSessionAuthentication]
