@@ -1,9 +1,12 @@
 import structlog
 from core.permissions import IsBusinessAdmin
+from django.contrib.auth.hashers import make_password
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from drf_spectacular.openapi import OpenApiResponse
 from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -12,10 +15,13 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.views import \
     TokenRefreshView as BaseTokenRefreshView
 
-from .models import User
+from .email_service import PasswordResetEmailService
+from .models import PasswordResetToken, User
 from .serializers import (AdminPasswordResetSerializer,
                           ChangePasswordSerializer,
-                          CustomTokenObtainPairSerializer, LogoutSerializer,
+                          CustomTokenObtainPairSerializer,
+                          ForgotPasswordSerializer, LogoutSerializer,
+                          ResetPasswordSerializer,
                           TokenRefreshResponseSerializer,
                           TokenRefreshSerializer, UserCreateSerializer,
                           UserListSerializer, UserProfileSerializer,
@@ -334,3 +340,192 @@ class AdminResetPasswordView(APIView):
             return Response({'message': 'Password reset successfully'})
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+class ForgotPasswordView(APIView):
+    permission_classes = [AllowAny]
+    
+    @extend_schema(
+        summary="Request password reset",
+        description="Send a password reset email to the user. Returns success message regardless of whether email exists (security).",
+        request=ForgotPasswordSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Password reset email sent successfully",
+                examples=[
+                    OpenApiExample(
+                        'Success',
+                        value={'message': 'Password reset email sent'}
+                    )
+                ]
+            ),
+            400: OpenApiResponse(
+                description="Validation errors",
+                examples=[
+                    OpenApiExample(
+                        'Missing email',
+                        value={'error': 'Email is required'}
+                    )
+                ]
+            ),
+            500: OpenApiResponse(
+                description="Email service error",
+                examples=[
+                    OpenApiExample(
+                        'Email failed',
+                        value={'error': 'Failed to send email'}
+                    )
+                ]
+            )
+        },
+        examples=[
+            OpenApiExample(
+                'Forgot password request',
+                value={
+                    'email': 'user@example.com'
+                },
+                request_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        email = serializer.validated_data['email']
+        
+        try:
+            user = User.objects.get(email=email)
+            
+            # Invalidate existing tokens
+            PasswordResetToken.objects.filter(
+                user=user, 
+                is_used=False
+            ).update(is_used=True)
+            
+            # Create new token
+            reset_token = PasswordResetToken.objects.create(user=user)
+            
+            # Send email
+            print(reset_token.token)
+            print(email)
+            email_sent = PasswordResetEmailService.send_reset_email(
+                email, 
+                reset_token.token
+            )
+            
+            if email_sent:
+                return Response(
+                    {'message': 'Password reset email sent'}, 
+                    status=status.HTTP_200_OK
+                )
+            else:
+                return Response(
+                    {'error': 'Failed to send email'}, 
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
+                
+        except User.DoesNotExist:
+            # Don't reveal if email exists or not (security)
+            return Response(
+                {'message': 'Password reset email sent'}, 
+                status=status.HTTP_200_OK
+            )
+
+
+class ResetPasswordView(APIView):
+    permission_classes = [AllowAny]
+    
+    @extend_schema(
+        summary="Reset password with token",
+        description="Reset user password using the token received via email. Password must meet complexity requirements.",
+        request=ResetPasswordSerializer,
+        responses={
+            200: OpenApiResponse(
+                description="Password reset successfully",
+                examples=[
+                    OpenApiExample(
+                        'Success',
+                        value={'message': 'Password reset successfully'}
+                    )
+                ]
+            ),
+            400: OpenApiResponse(
+                description="Validation or token errors",
+                examples=[
+                    OpenApiExample(
+                        'Missing fields',
+                        value={'error': 'Token, email, new password and confirm password are required'}
+                    ),
+                    OpenApiExample(
+                        'Passwords mismatch',
+                        value={'error': 'Passwords do not match'}
+                    ),
+                    OpenApiExample(
+                        'Password validation',
+                        value={'error': ['Password must contain at least one uppercase letter.']}
+                    ),
+                    OpenApiExample(
+                        'Invalid token',
+                        value={'error': 'Token is expired or invalid'}
+                    ),
+                    OpenApiExample(
+                        'Invalid credentials',
+                        value={'error': 'Invalid token or email'}
+                    )
+                ]
+            )
+        },
+        examples=[
+            OpenApiExample(
+                'Reset password request',
+                value={
+                    'token': 'abcd1234567890efgh',
+                    'email': 'user@example.com',
+                    'new_password': 'NewSecure123!',
+                    'confirm_password': 'NewSecure123!'
+                },
+                request_only=True
+            )
+        ]
+    )
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Get validated data
+        token = serializer.validated_data['token']
+        email = serializer.validated_data['email']
+        new_password = serializer.validated_data['new_password']
+        
+        try:
+            user = User.objects.get(email=email)
+            reset_token = PasswordResetToken.objects.get(token=token, user=user)
+            
+            if not reset_token.is_valid:
+                return Response(
+                    {'error': 'Token is expired or invalid'}, 
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Update password using set_password (triggers validation)
+            user.set_password(new_password)
+            user.save()
+            
+            # Mark token as used
+            reset_token.is_used = True
+            reset_token.save()
+            
+            return Response(
+                {'message': 'Password reset successfully'}, 
+                status=status.HTTP_200_OK
+            )
+            
+        except (User.DoesNotExist, PasswordResetToken.DoesNotExist):
+            return Response(
+                {'error': 'Invalid token or email'}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
