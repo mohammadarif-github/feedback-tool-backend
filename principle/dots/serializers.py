@@ -1,7 +1,12 @@
+import logging
+
 from rest_framework import serializers
 from user.models import User
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
+
+# Set up logger
+logger = logging.getLogger('api.business')
 
 
 class CSVUploadSerializer(serializers.Serializer):
@@ -45,12 +50,14 @@ class DotsDetailsCreateSerializer(serializers.Serializer):
         try:
             label = DotsLabel.objects.get(id=attrs['label_id'])
         except DotsLabel.DoesNotExist:
+            logger.error(f"Label ID {attrs['label_id']} not found")
             raise serializers.ValidationError(f"Label with ID '{attrs['label_id']}' not found")
         
         # Validate dot type exists
         try:
             dot_type = DotType.objects.get(type=attrs['dot_type_name'])
         except DotType.DoesNotExist:
+            logger.error(f"Dot type '{attrs['dot_type_name']}' not found")
             raise serializers.ValidationError(f"Dot type '{attrs['dot_type_name']}' not found")
         
         # Store the actual objects for later use
@@ -70,9 +77,11 @@ class DotsGivenCreateSerializer(serializers.Serializer):
     def validate_receiver_ids(self, value):
         # Check all receivers exist and are active
         existing_users = User.objects.filter(id__in=value, is_active=True)
+        
         if len(existing_users) != len(value):
             existing_ids = set(existing_users.values_list('id', flat=True))
             invalid_ids = set(value) - existing_ids
+            logger.error(f"Invalid receiver IDs: {list(invalid_ids)}")
             raise serializers.ValidationError(f"Users not found or inactive: {list(invalid_ids)}")
         
         # Check for duplicates
@@ -91,30 +100,37 @@ class DotsGivenCreateSerializer(serializers.Serializer):
         request = self.context.get('request')
         details_data = validated_data.pop('details')
         receiver_ids = validated_data.pop('receiver_ids')
-
+        
+        logger.info(f"Creating dots for {len(receiver_ids)} receivers")
         created_dots = []
         
-        # Create separate DotsGiven record for each receiver
-        for receiver_id in receiver_ids:
-            receiver = User.objects.get(id=receiver_id)
-            
-            dots_given = DotsGiven.objects.create(
-                giver=request.user,
-                receiver=receiver,
-                comment=validated_data.get('comment', '')
-            )
-            
-            # Create DotsDetails for this specific dots_given
-            for detail_data in details_data:
-                DotsDetails.objects.create(
-                    dot=dots_given,
-                    label=detail_data['_label_obj'],
-                    dot_type=detail_data['_dot_type_obj']
+        try:
+            # Create separate DotsGiven record for each receiver
+            for receiver_id in receiver_ids:
+                receiver = User.objects.get(id=receiver_id)
+                
+                dots_given = DotsGiven.objects.create(
+                    giver=request.user,
+                    receiver=receiver,
+                    comment=validated_data.get('comment', '')
                 )
+                
+                # Create DotsDetails for this specific dots_given
+                for detail_data in details_data:
+                    DotsDetails.objects.create(
+                        dot=dots_given,
+                        label=detail_data['_label_obj'],
+                        dot_type=detail_data['_dot_type_obj']
+                    )
+                
+                created_dots.append(dots_given)
             
-            created_dots.append(dots_given)
-        
-        return created_dots  # Return list instead of single object
+            logger.info(f"Successfully created {len(created_dots)} dots records")
+            return created_dots
+            
+        except Exception as e:
+            logger.error(f"Error creating dots: {str(e)}", exc_info=True)
+            raise
     
 class DotsDetailsResponseSerializer(serializers.ModelSerializer):
     label_id = serializers.IntegerField()
