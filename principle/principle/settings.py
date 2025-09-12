@@ -24,11 +24,6 @@ FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000/reset-passw
 BREVO_API_KEY = os.environ.get('BREVO_API_KEY')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL')
 
-print(f"FRONTEND_URL: {FRONTEND_URL}")
-print(f"DEFAULT_FROM_EMAIL: {DEFAULT_FROM_EMAIL}")
-print(f"BREVO_API_KEY exists: {bool(BREVO_API_KEY)}")
-print(f"BREVO_API_KEY value: {BREVO_API_KEY}")
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
