@@ -1,7 +1,9 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import (DotsCategoryWithLabelsView, DotsLabelViewSet, GiveDotsView,
+from .views import (DotsCategoryCreateView, DotsCategoryDetailView,
+                    DotsCategoryWithLabelsView, DotsLabelCreateView,
+                    DotsLabelDetailView, DotsLabelViewSet, GiveDotsView,
                     UserDotsGivenDetailsView, UserDotsReceivedDetailsView,
                     UserDotsSummaryView)
 
@@ -16,4 +18,9 @@ urlpatterns = [
     path('users/<int:user_id>/summary/', UserDotsSummaryView.as_view(), name='user-dots-summary'),
     path('users/<int:user_id>/received/', UserDotsReceivedDetailsView.as_view(), name='user-dots-received'),
     path('users/<int:user_id>/given/', UserDotsGivenDetailsView.as_view(), name='user-dots-given'),
+    path('admin/categories/', DotsCategoryCreateView.as_view(), name='admin-categories-create'),
+    path('admin/categories/<int:pk>/', DotsCategoryDetailView.as_view(), name='admin-categories-detail'),
+    
+    path('admin/labels/', DotsLabelCreateView.as_view(), name='admin-labels-create'),
+    path('admin/labels/<int:pk>/', DotsLabelDetailView.as_view(), name='admin-labels-detail'),
 ]
