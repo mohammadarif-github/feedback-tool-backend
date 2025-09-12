@@ -24,6 +24,9 @@ services:
       - DB_USER=devuser
       - DB_PASS=principle_db_pass
       - DEBUG=1
+      - FRONTEND_URL=${FRONTEND_URL}
+      - BREVO_API_KEY=${BREVO_API_KEY}
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
     depends_on:
       - db
 

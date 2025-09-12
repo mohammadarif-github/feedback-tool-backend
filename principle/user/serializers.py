@@ -138,3 +138,42 @@ class AdminPasswordResetSerializer(serializers.Serializer):
         except ValidationError as e:
             raise serializers.ValidationError(list(e.messages))
         return value
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField(
+        required=True,
+        help_text="Email address to send password reset link to"
+    )
+
+class ResetPasswordSerializer(serializers.Serializer):
+    token = serializers.CharField(
+        required=True,
+        help_text="Password reset token from email"
+    )
+    email = serializers.EmailField(
+        required=True,
+        help_text="Email address of the user"
+    )
+    new_password = serializers.CharField(
+        required=True,
+        min_length=8,
+        write_only=True,
+        help_text="New password (minimum 8 characters with complexity requirements)"
+    )
+    confirm_password = serializers.CharField(
+        required=True,
+        write_only=True,
+        help_text="Confirm the new password"
+    )
+    
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['confirm_password']:
+            raise serializers.ValidationError("Passwords don't match")
+        return attrs
+    
+    def validate_new_password(self, value):
+        try:
+            validate_password(value, user=None)
+        except ValidationError as e:
+            raise serializers.ValidationError(list(e.messages))
+        return value
