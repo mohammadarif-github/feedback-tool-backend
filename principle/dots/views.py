@@ -14,6 +14,7 @@ from drf_spectacular.utils import (OpenApiExample, OpenApiResponse,
                                    extend_schema)
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -29,7 +30,10 @@ from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
                           DotsGivenMultiResponseSerializer,
-                          DotsLabelSerializer, DotsSummaryResponseSerializer,
+                          DotsGivenResponseSerializer,
+                          DotsGivenUpdateResponseSerializer,
+                          DotsGivenUpdateSerializer, DotsLabelSerializer,
+                          DotsSummaryResponseSerializer,
                           DotsTransactionDetailSerializer)
 
 
@@ -162,6 +166,114 @@ class GiveDotsView(APIView):
                 {'error': 'An unexpected error occurred'}, 
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+class DotsGivenUpdateAPIView(APIView):
+    """
+    API for updating a specific DotsGiven record
+    Only the giver can edit their dots
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def get_object(self, pk):
+        """Get the DotsGiven object with permission check"""
+        try:
+            dots_given = DotsGiven.objects.select_related(
+                'giver', 'receiver'
+            ).prefetch_related(
+                'details__label', 
+                'details__dot_type'
+            ).get(pk=pk)
+            
+            # Check if user owns this dots_given
+            if dots_given.giver != self.request.user:
+                raise PermissionDenied("You can only edit dots you gave")
+            
+            return dots_given
+        except DotsGiven.DoesNotExist:
+            raise NotFound("Dots record not found")
+    
+    @extend_schema(
+        summary="Get dots record for editing",
+        description="Retrieve a specific dots record with details for editing",
+        responses={
+            200: DotsGivenResponseSerializer,
+            403: OpenApiResponse(description="Permission denied - not the giver"),
+            404: OpenApiResponse(description="Dots record not found")
+        }
+    )
+    def get(self, request, pk):
+        """Get dots record for editing"""
+        try:
+            dots_given = self.get_object(pk)
+            serializer = DotsGivenResponseSerializer(dots_given, context={'request': request})
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        
+        except PermissionDenied as e:
+            return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except NotFound as e:
+            return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error fetching dots record {pk}: {str(e)}")
+            return Response(
+                {'error': 'Failed to fetch dots record'}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+    
+    @extend_schema(
+        summary="Update dots record",
+        description="Update comment and details for a specific dots record",
+        request=DotsGivenUpdateSerializer,
+        responses={
+            200: DotsGivenResponseSerializer,
+            400: OpenApiResponse(description="Validation error"),
+            403: OpenApiResponse(description="Permission denied"),
+            404: OpenApiResponse(description="Dots record not found")
+        }
+    )
+    def put(self, request, pk):
+        """Update dots record"""
+        try:
+            dots_given = self.get_object(pk)
+            
+            serializer = DotsGivenUpdateSerializer(
+                dots_given, 
+                data=request.data, 
+                context={'request': request}
+            )
+            
+            if serializer.is_valid():
+                updated_dots = serializer.save()
+                
+                # REFRESH the object from database to get updated details
+                refreshed_dots = DotsGiven.objects.select_related(
+                    'giver', 'receiver'
+                ).prefetch_related(
+                    'details__label', 
+                    'details__dot_type'
+                ).get(pk=pk)
+                
+                # Return the refreshed data
+                response_serializer = DotsGivenResponseSerializer(
+                    refreshed_dots,  # Use refreshed object instead of updated_dots
+                    context={'request': request}
+                )
+                
+                logger.info(f"User {request.user.id} updated dots record {pk}")
+                return Response(response_serializer.data, status=status.HTTP_200_OK)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except PermissionDenied as e:
+            return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
+        except NotFound as e:
+            return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error updating dots record {pk}: {str(e)}")
+            return Response(
+                {'error': 'Failed to update dots record'}, 
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
 
 class DotsLabelViewSet(ViewSet):
     authentication_classes = [AdminSessionAuthentication]
@@ -796,3 +908,4 @@ class DotsLabelDetailView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
         except DotsLabel.DoesNotExist:
             return Response({'error': 'Label not found'}, status=status.HTTP_404_NOT_FOUND)
+        

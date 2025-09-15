@@ -29,7 +29,7 @@ from .serializers import (AdminPasswordResetSerializer,
                           UserListSerializer, UserProfileSerializer,
                           UserUpdateSerializer)
 
-logger = structlog.get_logger("api.authentication")
+logger = structlog.get_logger("api.business")
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -167,10 +167,14 @@ class LogoutView(APIView):
             return Response({'message': 'Logout successful'})
             
         except TokenError as e:
-            return Response(
-                {'error': f'Token error: {str(e)}'}, 
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            # If token is already blacklisted, logout is essentially successful
+            if "blacklisted" in str(e).lower():
+                return Response({'message': 'Logout successful'})
+            else:
+                return Response(
+                    {'error': f'Token error: {str(e)}'}, 
+                    status=status.HTTP_400_BAD_REQUEST
+                )
         except AttributeError:
             return Response(
                 {'error': 'Blacklist not configured. Install rest_framework_simplejwt.token_blacklist'}, 
