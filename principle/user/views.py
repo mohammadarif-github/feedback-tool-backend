@@ -16,11 +16,13 @@ from rest_framework_simplejwt.views import \
     TokenRefreshView as BaseTokenRefreshView
 
 from .email_service import PasswordResetEmailService
-from .models import PasswordResetToken, User
+from .models import Notification, PasswordResetToken, User
 from .serializers import (AdminPasswordResetSerializer,
                           ChangePasswordSerializer,
                           CustomTokenObtainPairSerializer,
                           ForgotPasswordSerializer, LogoutSerializer,
+                          MarkAllReadResponseSerializer,
+                          NotificationListSerializer, NotificationSerializer,
                           ResetPasswordSerializer,
                           TokenRefreshResponseSerializer,
                           TokenRefreshSerializer, UserCreateSerializer,
@@ -528,4 +530,92 @@ class ResetPasswordView(APIView):
             return Response(
                 {'error': 'Invalid token or email'}, 
                 status=status.HTTP_400_BAD_REQUEST
+            )
+
+class NotificationListAPIView(APIView):
+    """
+    Get all unread notifications for the authenticated user
+    """
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get unread user notifications",
+        description="Retrieve all unread notifications for the authenticated user with dot counts",
+        responses={
+            200: OpenApiResponse(
+                response=NotificationListSerializer,
+                description="List of unread notifications with counts"
+            )
+        }
+    )
+    def get(self, request):
+        try:
+            queryset = Notification.objects.filter(
+                recipient=request.user,
+                is_read=False  # Only unread notifications
+            ).select_related(
+                'dots_given__giver',
+                'dots_given'
+            ).prefetch_related(
+                'dots_given__details__dot_type'
+            ).order_by('-created_at')
+            
+            # Get unread count
+            unread_count = queryset.count()
+            
+            # Serialize notifications
+            serializer = NotificationSerializer(queryset, many=True, context={'request': request})
+            
+            response_data = {
+                'unread_count': unread_count,
+                'notifications': serializer.data
+            }
+            
+            return Response(response_data, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            logger.error(f"Error fetching notifications for user {request.user.id}: {str(e)}")
+            return Response(
+                {'error': 'Failed to fetch notifications'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+class MarkAllNotificationsReadAPIView(APIView):
+    """
+    Mark all notifications as read for the authenticated user
+    """
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Mark all notifications as read",
+        description="Mark all unread notifications as read for the authenticated user",
+        responses={
+            200: OpenApiResponse(
+                response=MarkAllReadResponseSerializer,
+                description="Successfully marked notifications as read"
+            )
+        }
+    )
+    def post(self, request):
+        try:
+            # Update all unread notifications for the user
+            updated_count = Notification.objects.filter(
+                recipient=request.user,
+                is_read=False
+            ).update(is_read=True)
+            
+            response_data = {
+                'message': f'Successfully marked {updated_count} notifications as read',
+                'marked_count': updated_count
+            }
+            
+            logger.info(f"User {request.user.id} marked {updated_count} notifications as read")
+            
+            return Response(response_data, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            logger.error(f"Error marking notifications as read for user {request.user.id}: {str(e)}")
+            return Response(
+                {'error': 'Failed to mark notifications as read'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
