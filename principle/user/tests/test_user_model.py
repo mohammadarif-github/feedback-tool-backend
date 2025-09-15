@@ -3,6 +3,10 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.test import TestCase
+from django.utils import timezone
+from dots.models import (DotsCategory, DotsDetails, DotsGiven, DotsLabel,
+                         DotType)
+from user.models import Notification
 
 User = get_user_model()
 
@@ -200,3 +204,171 @@ class UserManagerTest(TestCase):
         
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
+
+
+class NotificationModelTest(TestCase):
+    
+    def setUp(self):
+        """Set up test data"""
+        self.giver = User.objects.create_user(
+            email='giver@example.com',
+            password='testpass123', #nosec
+            first_name='John',
+            last_name='Doe'
+        )
+        
+        self.receiver = User.objects.create_user(
+            email='receiver@example.com',
+            password='testpass123', #nosec
+            first_name='Jane',
+            last_name='Smith'
+        )
+        
+        # Create test data for dots
+        self.category = DotsCategory.objects.create(name='Test Category')
+        self.label = DotsLabel.objects.create(category=self.category, label='Test Label')
+        self.dot_type = DotType.objects.create(type='thumbs_up')
+        
+        self.dots_given = DotsGiven.objects.create(
+            giver=self.giver,
+            receiver=self.receiver,
+            comment='Great work!'
+        )
+        
+    def test_notification_creation(self):
+        """Test creating a notification"""
+        notification = Notification.objects.create(
+            dots_given=self.dots_given,
+            is_read=False
+        )
+        
+        self.assertEqual(notification.dots_given, self.dots_given)
+        self.assertFalse(notification.is_read)
+        self.assertIsNotNone(notification.created_at)
+        
+    def test_notification_string_representation(self):
+        """Test string representation of notification"""
+        notification = Notification.objects.create(
+            dots_given=self.dots_given,
+            is_read=False
+        )
+        
+        expected_str = f"Notification for {self.receiver.email}"
+        self.assertEqual(str(notification), expected_str)
+        
+    def test_notification_default_values(self):
+        """Test notification default field values"""
+        notification = Notification.objects.create(
+            dots_given=self.dots_given
+        )
+        
+        self.assertFalse(notification.is_read)  # Default should be False
+        self.assertIsNotNone(notification.created_at)
+        
+    def test_notification_can_be_marked_as_read(self):
+        """Test marking notification as read"""
+        notification = Notification.objects.create(
+            dots_given=self.dots_given,
+            is_read=False
+        )
+        
+        # Mark as read
+        notification.is_read = True
+        notification.save()
+        
+        # Refresh from database
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_read)
+        
+    def test_notification_without_dots_given(self):
+        """Test notification can exist without dots_given (null=True)"""
+        notification = Notification.objects.create(
+            dots_given=None,
+            is_read=False
+        )
+        
+        self.assertIsNone(notification.dots_given)
+        self.assertFalse(notification.is_read)
+        
+    def test_notification_str_with_no_dots_given(self):
+        """Test string representation when dots_given is None"""
+        notification = Notification.objects.create(
+            dots_given=None,
+            is_read=False
+        )
+        
+        expected_str = "Notification for Unknown"
+        self.assertEqual(str(notification), expected_str)
+        
+    def test_notification_cascade_delete(self):
+        """Test notification is deleted when dots_given is deleted"""
+        notification = Notification.objects.create(
+            dots_given=self.dots_given,
+            is_read=False
+        )
+        
+        notification_id = notification.id
+        
+        # Delete the dots_given
+        self.dots_given.delete()
+        
+        # Notification should also be deleted due to CASCADE
+        with self.assertRaises(Notification.DoesNotExist):
+            Notification.objects.get(id=notification_id)
+            
+    def test_notification_signal_creation(self):
+        """Test that notification is automatically created when DotsGiven is created"""
+        # Count existing notifications
+        initial_count = Notification.objects.count()
+        
+        # Create new DotsGiven (should trigger signal)
+        new_dots_given = DotsGiven.objects.create(
+            giver=self.giver,
+            receiver=self.receiver,
+            comment='Signal test'
+        )
+        
+        # Check that notification was automatically created
+        self.assertEqual(Notification.objects.count(), initial_count + 1)
+        
+        # Verify the notification was created correctly
+        notification = Notification.objects.filter(dots_given=new_dots_given).first()
+        self.assertIsNotNone(notification)
+        self.assertEqual(notification.dots_given, new_dots_given)
+        self.assertFalse(notification.is_read)
+        
+    def test_multiple_notifications_for_same_user(self):
+        """Test that a user can have multiple notifications"""
+        # Create multiple DotsGiven for the same receiver
+        dots_given2 = DotsGiven.objects.create(
+            giver=self.giver,
+            receiver=self.receiver,
+            comment='Second dots'
+        )
+        
+        dots_given3 = DotsGiven.objects.create(
+            giver=self.giver,
+            receiver=self.receiver,
+            comment='Third dots'
+        )
+        
+        # Check that notifications exist for all DotsGiven
+        notifications = Notification.objects.filter(
+            dots_given__receiver=self.receiver
+        )
+        
+        self.assertEqual(notifications.count(), 3)  # Including setUp dots_given
+        
+    def test_notification_created_at_auto_timestamp(self):
+        """Test that created_at is automatically set"""
+        before_creation = timezone.now()
+        
+        notification = Notification.objects.create(
+            dots_given=self.dots_given,
+            is_read=False
+        )
+        
+        after_creation = timezone.now()
+        
+        self.assertGreaterEqual(notification.created_at, before_creation)
+        self.assertLessEqual(notification.created_at, after_creation)
