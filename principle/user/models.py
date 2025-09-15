@@ -3,7 +3,10 @@ from datetime import timedelta
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.db.models.signals import post_save
+from django.dispatch import receiver
 from django.utils import timezone
+from dots.models import DotsGiven
 
 
 # Create your models here.
@@ -70,3 +73,26 @@ class PasswordResetToken(models.Model):
     @property
     def is_valid(self):
         return not self.is_used and not self.is_expired
+
+class Notification(models.Model):
+    dots_given = models.ForeignKey(DotsGiven, on_delete=models.CASCADE, null=True, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications', null=True, blank=True)
+    
+    class Meta:
+        indexes = [
+            models.Index(fields=['is_read', 'created_at']),  # Unread notifications, newest first
+        ] 
+    
+    def __str__(self):
+        return f"Notification for {self.dots_given.receiver.email if self.dots_given else 'Unknown'}"
+
+@receiver(post_save, sender=DotsGiven)
+def create_dot_notification(sender, instance, created, **kwargs):
+    if created:
+        Notification.objects.create(
+            dots_given=instance,
+            recipient=instance.receiver,
+            is_read=False
+        )

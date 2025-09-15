@@ -15,4 +15,6 @@ urlpatterns = [
    path('all-users/', views.UserListView.as_view(), name='all_users'),
    path('auth/forget-password/', views.ForgotPasswordView.as_view(), name='forget_password'),
    path('auth/reset-password/', views.ResetPasswordView.as_view(), name='reset_password'),
+   path('notifications/', views.NotificationListAPIView.as_view(), name='notification-list'),
+   path('notifications/mark-all-read/', views.MarkAllNotificationsReadAPIView.as_view(), name='mark-all-notifications-read'),
 ]

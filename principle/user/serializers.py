@@ -1,11 +1,15 @@
 # user/serializers.py
+from collections import defaultdict
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db.models import Count
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-User = get_user_model()
+from .models import Notification, User
+
 
 class TokenRefreshSerializer(serializers.Serializer):
     refresh = serializers.CharField()
@@ -32,8 +36,6 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         data['user_id'] = self.user.id
         data['email'] = self.user.email
         data['role'] = self.user.role
-        data['first_name'] = self.user.first_name
-        data['last_name'] = self.user.last_name
         return data
 
 class LogoutSerializer(serializers.Serializer):
@@ -179,3 +181,79 @@ class ResetPasswordSerializer(serializers.Serializer):
         except ValidationError as e:
             raise serializers.ValidationError(list(e.messages))
         return value
+    
+class NotificationSerializer(serializers.ModelSerializer):
+    giver_name = serializers.SerializerMethodField()
+    message = serializers.SerializerMethodField()
+    time_ago = serializers.SerializerMethodField()
+    dot_counts = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Notification
+        fields = (
+            'id', 'message', 'time_ago', 'is_read', 
+            'giver_name', 'dot_counts'
+        )
+    
+    def get_giver_name(self, obj):
+        if obj.dots_given and obj.dots_given.giver:
+            giver = obj.dots_given.giver
+            return f"{giver.first_name}".strip() or giver.email.split('@')[0]
+        return "Unknown"
+    
+    def get_message(self, obj):
+        giver_name = self.get_giver_name(obj)
+        return f"{giver_name} dotted you"
+    
+    def get_time_ago(self, obj):
+        """Return human-readable time difference"""
+        from datetime import timedelta
+
+        from django.utils.timezone import now
+        
+        time_diff = now() - obj.created_at
+        
+        if time_diff < timedelta(minutes=1):
+            return "just now"
+        elif time_diff < timedelta(hours=1):
+            minutes = int(time_diff.total_seconds() / 60)
+            return f"{minutes} minute{'s' if minutes > 1 else ''} ago"
+        elif time_diff < timedelta(days=1):
+            hours = int(time_diff.total_seconds() / 3600)
+            return f"{hours} hour{'s' if hours > 1 else ''} ago"
+        elif time_diff < timedelta(days=7):
+            days = time_diff.days
+            return f"{days} day{'s' if days > 1 else ''} ago"
+        else:
+            return obj.created_at.strftime("%b %d at %I:%M %p")
+    
+    def get_dot_counts(self, obj):
+        """Get count of each dot type for this notification"""
+        if not obj.dots_given:
+            return {"thumbs_up": 0, "ok": 0, "loop": 0}
+        
+        # Get all dot details for this dots_given instance
+        dot_details = obj.dots_given.details.values('dot_type__type').annotate(
+            count=Count('id')
+        )
+        
+        counts = defaultdict(int)
+        for detail in dot_details:
+            counts[detail['dot_type__type']] = detail['count']
+        
+        return {
+            "thumbs_up": counts.get("thumbs_up", 0),
+            "ok": counts.get("ok", 0), 
+            "loop": counts.get("loop", 0)
+        }
+
+class NotificationListSerializer(serializers.Serializer):
+    """Response serializer for notification list"""
+    unread_count = serializers.IntegerField()
+    notifications = NotificationSerializer(many=True)
+
+class MarkAllReadResponseSerializer(serializers.Serializer):
+    """Response serializer for mark all as read"""
+    message = serializers.CharField()
+    marked_count = serializers.IntegerField()
+    
