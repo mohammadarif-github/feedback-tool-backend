@@ -418,16 +418,16 @@ Response (200):
 ]
 ```
 
-### 15. Give Dots to Colleague 🔒
+### 15. Give Dots to Colleague(s) 🔒
 ```
 POST /api/dots/give-dots/
 Authorization: Bearer <access_token>
 ```
 
-Request Body:
+**Single Receiver Request Body:**
 ```json
 {
-  "receiver_id": 2,
+  "receiver_ids": [2],
   "comment": "Great teamwork and communication on the project!",
   "details": [
     {
@@ -446,10 +446,104 @@ Request Body:
 }
 ```
 
-Response (201):
+**Multiple Receivers Request Body:**
 ```json
 {
-  "id": 15,
+  "receiver_ids": [2, 3, 5],
+  "comment": "Excellent collaboration on the sprint retrospective!",
+  "details": [
+    {
+      "label_id": 1,
+      "dot_type_name": "thumbs_up"
+    },
+    {
+      "label_id": 7,
+      "dot_type_name": "ok"
+    }
+  ]
+}
+```
+
+**Response (201) - Multiple Recipients:**
+```json
+{
+  "dots_given": [
+    {
+      "id": 15,
+      "giver_name": "John Doe",
+      "giver_email": "john@example.com",
+      "giver_id": 1,
+      "receiver_name": "Jane Smith",
+      "receiver_email": "jane@example.com",
+      "receiver_id": 2,
+      "comment": "Excellent collaboration on the sprint retrospective!",
+      "details": [
+        {
+          "id": 1,
+          "label_id": 1,
+          "dot_type_name": "thumbs_up"
+        },
+        {
+          "id": 2,
+          "label_id": 7,
+          "dot_type_name": "ok"
+        }
+      ],
+      "created_at": "2025-09-05T14:30:00Z"
+    },
+    {
+      "id": 16,
+      "giver_name": "John Doe",
+      "giver_email": "john@example.com",
+      "giver_id": 1,
+      "receiver_name": "Mike Wilson",
+      "receiver_email": "mike@example.com",
+      "receiver_id": 3,
+      "comment": "Excellent collaboration on the sprint retrospective!",
+      "details": [
+        {
+          "id": 3,
+          "label_id": 1,
+          "dot_type_name": "thumbs_up"
+        },
+        {
+          "id": 4,
+          "label_id": 7,
+          "dot_type_name": "ok"
+        }
+      ],
+      "created_at": "2025-09-05T14:30:00Z"
+    }
+  ]
+}
+```
+
+Error (400):
+```json
+{
+  "receiver_ids": ["This field is required"],
+  "details": ["At least one dot detail is required"]
+}
+```
+
+**Important Notes:**
+- Use `receiver_ids` (array of integers) instead of single `receiver_id`
+- Use `label_id` (integer) from the categories API
+- Maximum 5 dot details allowed per transaction
+- Cannot give dots to yourself
+- No duplicate `label_id` values allowed in a single transaction
+- Same comment and details are applied to all recipients
+
+### 16. Get Dots Record for Editing 🔒
+```
+GET /api/dots/dots/{dots_id}/edit/
+Authorization: Bearer <access_token>
+```
+
+Response (200):
+```json
+{
+  "id": 13,
   "giver_name": "John Doe",
   "giver_email": "john@example.com",
   "giver_id": 1,
@@ -467,10 +561,78 @@ Response (201):
       "id": 2,
       "label_id": 4,
       "dot_type_name": "ok"
+    }
+  ],
+  "created_at": "2025-09-05T14:30:00Z"
+}
+```
+
+Error (403):
+```json
+{
+  "error": "You can only edit dots you gave"
+}
+```
+
+Error (404):
+```json
+{
+  "error": "Dots record not found"
+}
+```
+
+### 17. Update Dots Record 🔒
+```
+PUT /api/dots/dots/{dots_id}/edit/
+Authorization: Bearer <access_token>
+```
+
+Request Body:
+```json
+{
+  "comment": "Updated: Excellent teamwork and clear communication!",
+  "details": [
+    {
+      "label_id": 1,
+      "dot_type_name": "thumbs_up"
     },
     {
-      "id": 3,
       "label_id": 5,
+      "dot_type_name": "ok"
+    },
+    {
+      "label_id": 8,
+      "dot_type_name": "loop"
+    }
+  ]
+}
+```
+
+Response (200):
+```json
+{
+  "id": 13,
+  "giver_name": "John Doe",
+  "giver_email": "john@example.com",
+  "giver_id": 1,
+  "receiver_name": "Jane Smith",
+  "receiver_email": "jane@example.com",
+  "receiver_id": 2,
+  "comment": "Updated: Excellent teamwork and clear communication!",
+  "details": [
+    {
+      "id": 25,
+      "label_id": 1,
+      "dot_type_name": "thumbs_up"
+    },
+    {
+      "id": 26,
+      "label_id": 5,
+      "dot_type_name": "ok"
+    },
+    {
+      "id": 27,
+      "label_id": 8,
       "dot_type_name": "loop"
     }
   ],
@@ -478,22 +640,21 @@ Response (201):
 }
 ```
 
-Error (400):
+Error (403):
 ```json
 {
-  "receiver_id": ["User with this ID not found or inactive"],
-  "details": ["At least one dot detail is required"]
+  "error": "You can only edit dots you gave"
 }
 ```
 
-**Important Notes:**
-- Use `receiver_id` (integer) instead of `receiver_email`
-- Use `label_id` (integer) from the categories API
+**Important Notes for Edit APIs:**
+- Only the giver can edit their own dots
+- All details are replaced (not merged) when updating
 - Maximum 5 dot details allowed per transaction
-- Cannot give dots to yourself
-- No duplicate `label_id` values allowed in a single transaction
+- No duplicate `label_id` values allowed
+- Receiver cannot be changed when editing
 
-### 16. Get User Dots Summary 🔒
+### 18. Get User Dots Summary 🔒
 ```
 GET /api/dots/users/{user_id}/summary/
 Authorization: Bearer <access_token>
@@ -565,7 +726,7 @@ Response (200):
 }
 ```
 
-### 17. Get User Dots Received Details 🔒
+### 19. Get User Dots Received Details 🔒
 ```
 GET /api/dots/users/{user_id}/received/
 Authorization: Bearer <access_token>
@@ -614,7 +775,7 @@ Response (200):
 ]
 ```
 
-### 18. Get User Dots Given Details 🔒
+### 20. Get User Dots Given Details 🔒
 ```
 GET /api/dots/users/{user_id}/given/
 Authorization: Bearer <access_token>
@@ -670,6 +831,238 @@ Response (200):
 - Each detail has an `id`, `label_id`, and `dot_type_name`
 - Giver and receiver information includes both `id` and `name` fields
 
+## Admin Dots Management APIs
+
+### 21. Create Dots Category (Admin) 🔒👑
+```
+POST /api/dots/admin/categories/
+Authorization: Bearer <admin_access_token>
+```
+
+Request Body:
+```json
+{
+  "name": "Leadership"
+}
+```
+
+Response (201):
+```json
+{
+  "id": 5,
+  "name": "Leadership"
+}
+```
+
+Error (400):
+```json
+{
+  "name": ["This field is required"]
+}
+```
+
+### 22. Update Dots Category (Admin) 🔒👑
+```
+PATCH /api/dots/admin/categories/{category_id}/
+Authorization: Bearer <admin_access_token>
+```
+
+Request Body:
+```json
+{
+  "name": "Leadership & Management"
+}
+```
+
+Response (200):
+```json
+{
+  "id": 5,
+  "name": "Leadership & Management"
+}
+```
+
+Error (404):
+```json
+{
+  "error": "Category not found"
+}
+```
+
+### 23. Delete Dots Category (Admin) 🔒👑
+```
+DELETE /api/dots/admin/categories/{category_id}/
+Authorization: Bearer <admin_access_token>
+```
+
+Response (204): No content
+
+Error (404):
+```json
+{
+  "error": "Category not found"
+}
+```
+
+### 24. Create Dots Label (Admin) 🔒👑
+```
+POST /api/dots/admin/labels/
+Authorization: Bearer <admin_access_token>
+```
+
+Request Body:
+```json
+{
+  "category": 1,
+  "label": "Showed great initiative"
+}
+```
+
+Response (201):
+```json
+{
+  "id": 15,
+  "category": 1,
+  "label": "Showed great initiative"
+}
+```
+
+Error (400):
+```json
+{
+  "category": ["This field is required"],
+  "label": ["This field is required"]
+}
+```
+
+### 25. Update Dots Label (Admin) 🔒👑
+```
+PATCH /api/dots/admin/labels/{label_id}/
+Authorization: Bearer <admin_access_token>
+```
+
+Request Body:
+```json
+{
+  "category": 2,
+  "label": "Demonstrated exceptional initiative"
+}
+```
+
+Response (200):
+```json
+{
+  "id": 15,
+  "category": 2,
+  "label": "Demonstrated exceptional initiative"
+}
+```
+
+Error (404):
+```json
+{
+  "error": "Label not found"
+}
+```
+
+### 26. Delete Dots Label (Admin) 🔒👑
+```
+DELETE /api/dots/admin/labels/{label_id}/
+Authorization: Bearer <admin_access_token>
+```
+
+Response (204): No content
+
+Error (404):
+```json
+{
+  "error": "Label not found"
+}
+```
+
+**Note:** Deleting a label may affect existing dots that reference this label.
+
+### 27. Upload Dots Labels CSV (Admin) 🔒👑
+```
+POST /api/dots/csv/dots-label-upload/upload-csv/
+Authorization: Bearer <admin_access_token>
+Content-Type: multipart/form-data
+```
+
+Request Body (Form Data):
+```
+file: [CSV file with columns: category_name, label]
+```
+
+**CSV Format Example:**
+```csv
+category_name,label
+Creating Value,Envisioned a plan all the way through
+Creating Value,Delivered on promises made
+Communicating Well,Listened well
+Communicating Well,Conveyed the full situation
+```
+
+Response (200):
+```json
+{
+  "message": "Upload successful",
+  "results": {
+    "created": 15,
+    "updated": 3,
+    "errors": [],
+    "skipped": 0
+  }
+}
+```
+
+Response with Errors (207):
+```json
+{
+  "message": "Upload completed with errors",
+  "results": {
+    "created": 10,
+    "updated": 2,
+    "errors": [
+      "Row 5: Category name and label cannot be empty",
+      "Row 8: Database error occurred"
+    ],
+    "skipped": 2
+  }
+}
+```
+
+Error (400):
+```json
+{
+  "error": "Missing required columns: ['category_name', 'label']"
+}
+```
+
+### 28. Download Dots Labels CSV (Admin) 🔒👑
+```
+GET /api/dots/csv/dots-label-upload/download-csv/
+Authorization: Bearer <admin_access_token>
+```
+
+Response (200): 
+```
+Content-Type: text/csv
+Content-Disposition: attachment; filename="dots_labels.csv"
+
+category_name,label
+Creating Value,Envisioned a plan all the way through
+Creating Value,Delivered on promises made
+Communicating Well,Listened well
+```
+
+**Important Notes for Admin APIs:**
+- All admin APIs require `admin` role
+- Categories are automatically created if they don't exist during CSV upload
+- Labels are unique per category (category + label combination)
+- CSV upload supports bulk operations with detailed error reporting
+- Deleting categories will also delete all associated labels
+
 ## Common Error Codes
 - 401 - Authentication required / Invalid token
 - 403 - Permission denied / Admin access required
@@ -689,8 +1082,20 @@ Response (200):
 7. The delete user API permanently removes users - consider adding confirmation dialogs
 8. **Important for Dots Integration:**
    - First call `/categories-with-labels/` to get available `label_id` values
-   - Use `receiver_id` (not email) when giving dots
+   - Use `receiver_ids` (array of integers, not single receiver_id) when giving dots
    - Use `label_id` (not label text) in dots creation
    - Dot types are: `thumbs_up`, `ok`, `loop` (not `okay`)
    - Maximum 5 dots per transaction, no duplicates allowed
    - All dots APIs return raw arrays, not wrapped objects
+   - Support multiple recipients in a single transaction for efficiency
+9. **For Dots Editing:**
+   - Only givers can edit their own dots using `/dots/{id}/edit/`
+   - GET the dots record first to populate the edit form
+   - PUT request replaces all details (not a merge operation)
+   - Include confirmation dialogs since editing affects recipient's view
+10. **For Admin Dots Management:**
+    - Admin users can create/edit/delete categories and labels
+    - CSV upload/download for bulk label management
+    - Categories are auto-created during CSV upload if they don't exist
+    - Deleting categories removes all associated labels
+    - Use confirmation dialogs for delete operations

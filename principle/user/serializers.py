@@ -1,10 +1,12 @@
 # user/serializers.py
 from collections import defaultdict
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import Count
+from django.utils.timezone import now
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
@@ -207,9 +209,7 @@ class NotificationSerializer(serializers.ModelSerializer):
     
     def get_time_ago(self, obj):
         """Return human-readable time difference"""
-        from datetime import timedelta
-
-        from django.utils.timezone import now
+        
         
         time_diff = now() - obj.created_at
         
