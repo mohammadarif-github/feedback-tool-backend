@@ -32,6 +32,8 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         data['user_id'] = self.user.id
         data['email'] = self.user.email
         data['role'] = self.user.role
+        data['first_name'] = self.user.first_name
+        data['last_name'] = self.user.last_name
         return data
 
 class LogoutSerializer(serializers.Serializer):
