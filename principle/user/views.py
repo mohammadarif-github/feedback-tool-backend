@@ -3,6 +3,8 @@ from core.permissions import IsBusinessAdmin
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.db.models import F
+from dots.models import DotsDetails
 from drf_spectacular.openapi import OpenApiResponse
 from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
@@ -297,9 +299,28 @@ class AdminUserDetailView(APIView):
         if not user:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
         
+        # Before deleting, get affected users and calculate reductions
+        affected_givers = User.objects.filter(dots_given_by__receiver=user).distinct()
+        giver_reductions = {}
+        for giver in affected_givers:
+            count = DotsDetails.objects.filter(dot__giver=giver, dot__receiver=user).count()
+            giver_reductions[giver.id] = count
+
+        affected_receivers = User.objects.filter(dots_received_by__giver=user).distinct()
+        receiver_reductions = {}
+        for receiver in affected_receivers:
+            count = DotsDetails.objects.filter(dot__giver=user, dot__receiver=receiver).count()
+            receiver_reductions[receiver.id] = count
+
         user_email = user.email
-        user.delete()
+        user.delete()  
         
+        for giver_id, reduction in giver_reductions.items():
+            User.objects.filter(id=giver_id).update(dots_given=F('dots_given') - reduction)
+
+        for receiver_id, reduction in receiver_reductions.items():
+            User.objects.filter(id=receiver_id).update(dots_received=F('dots_received') - reduction)
+
         return Response({
             'message': f'User {user_email} deleted successfully'
         }, status=status.HTTP_200_OK)
