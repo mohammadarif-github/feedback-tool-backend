@@ -222,9 +222,96 @@ Response (200):
 }
 ```
 
+### 8. Forgot Password
+```
+POST /api/user/auth/forget-password/
+```
+
+Request Body:
+```json
+{
+  "email": "user@example.com"
+}
+```
+
+Response (200):
+```json
+{
+  "message": "Password reset email sent"
+}
+```
+
+Error (400):
+```json
+{
+  "error": "Email is required"
+}
+```
+
+Error (500):
+```json
+{
+  "error": "Failed to send email"
+}
+```
+
+**Important Notes:**
+- Returns success message regardless of whether email exists (security feature)
+- Check your email for reset token (may take a few minutes)
+- Token expires after a certain time period
+
+### 9. Reset Password with Token
+```
+POST /api/user/auth/reset-password/
+```
+
+Request Body:
+```json
+{
+  "token": "abcd1234567890efgh",
+  "email": "user@example.com",
+  "new_password": "NewSecure123!",
+  "confirm_password": "NewSecure123!"
+}
+```
+
+Response (200):
+```json
+{
+  "message": "Password reset successfully"
+}
+```
+
+Error (400):
+```json
+{
+  "error": "Token is expired or invalid"
+}
+```
+
+Error (400):
+```json
+{
+  "error": "Passwords do not match"
+}
+```
+
+Error (400):
+```json
+{
+  "error": "Invalid token or email"
+}
+```
+
+**Important Notes:**
+- Token is received via email from forgot password endpoint
+- Password must meet complexity requirements
+- Token becomes invalid after use or expiration
+- Email must match the one used for requesting reset
+
 ## Admin-Only Endpoints
 
-### 8. Create User (Admin) 🔒👑
+### 10. Create User (Admin) 🔒👑
 ```
 POST /api/user/admin/users/create/
 Authorization: Bearer <admin_access_token>
@@ -258,7 +345,7 @@ Response (201):
 }
 ```
 
-### 9. List All Users (Admin) 🔒👑
+### 11. List All Users (Admin) 🔒👑
 ```
 GET /api/user/admin/users/
 Authorization: Bearer <admin_access_token>
@@ -282,7 +369,7 @@ Response (200):
 ]
 ```
 
-### 10. Get User Details (Admin) 🔒👑
+### 12. Get User Details (Admin) 🔒👑
 ```
 GET /api/user/admin/users/{user_id}/
 Authorization: Bearer <admin_access_token>
@@ -304,7 +391,7 @@ Response (200):
 }
 ```
 
-### 11. Update User (Admin) 🔒👑
+### 13. Update User (Admin) 🔒👑
 ```
 PATCH /api/user/admin/users/{user_id}/
 Authorization: Bearer <admin_access_token>
@@ -335,7 +422,7 @@ Response (200):
 }
 ```
 
-### 12. Delete User (Admin) 🔒👑
+### 14. Delete User (Admin) 🔒👑
 ```
 DELETE /api/user/admin/users/{user_id}/
 Authorization: Bearer <admin_access_token>
@@ -355,7 +442,7 @@ Error (404):
 }
 ```
 
-### 13. Reset User Password (Admin) 🔒👑
+### 15. Reset User Password (Admin) 🔒👑
 ```
 POST /api/user/admin/users/{user_id}/reset-password/
 Authorization: Bearer <admin_access_token>
@@ -389,7 +476,7 @@ The system supports three types of dots:
 - `okay` - Neutral acknowledgment  
 - `loop` - Constructive feedback
 
-### 14. Get Categories with Labels 🔒
+### 16. Get Categories with Labels 🔒
 ```
 GET /api/dots/categories-with-labels/
 Authorization: Bearer <access_token>
@@ -418,7 +505,7 @@ Response (200):
 ]
 ```
 
-### 15. Give Dots to Colleague(s) 🔒
+### 17. Give Dots to Colleague(s) 🔒
 ```
 POST /api/dots/give-dots/
 Authorization: Bearer <access_token>
@@ -534,7 +621,7 @@ Error (400):
 - No duplicate `label_id` values allowed in a single transaction
 - Same comment and details are applied to all recipients
 
-### 16. Get Dots Record for Editing 🔒
+### 18. Get Dots Record for Editing 🔒
 ```
 GET /api/dots/dots/{dots_id}/edit/
 Authorization: Bearer <access_token>
@@ -581,7 +668,7 @@ Error (404):
 }
 ```
 
-### 17. Update Dots Record 🔒
+### 19. Update Dots Record 🔒
 ```
 PUT /api/dots/dots/{dots_id}/edit/
 Authorization: Bearer <access_token>
@@ -654,7 +741,7 @@ Error (403):
 - No duplicate `label_id` values allowed
 - Receiver cannot be changed when editing
 
-### 18. Get User Dots Summary 🔒
+### 20. Get User Dots Summary 🔒
 ```
 GET /api/dots/users/{user_id}/summary/
 Authorization: Bearer <access_token>
@@ -726,7 +813,7 @@ Response (200):
 }
 ```
 
-### 19. Get User Dots Received Details 🔒
+### 21. Get User Dots Received Details 🔒
 ```
 GET /api/dots/users/{user_id}/received/
 Authorization: Bearer <access_token>
@@ -775,7 +862,7 @@ Response (200):
 ]
 ```
 
-### 20. Get User Dots Given Details 🔒
+### 22. Get User Dots Given Details 🔒
 ```
 GET /api/dots/users/{user_id}/given/
 Authorization: Bearer <access_token>
@@ -831,9 +918,85 @@ Response (200):
 - Each detail has an `id`, `label_id`, and `dot_type_name`
 - Giver and receiver information includes both `id` and `name` fields
 
+## Notifications API
+
+### 23. Get User Notifications 🔒
+```
+GET /api/user/notifications/
+Authorization: Bearer <access_token>
+```
+
+Response (200):
+```json
+{
+  "unread_count": 3,
+  "notifications": [
+    {
+      "id": 15,
+      "message": "You received 2 dots from John Doe",
+      "dots_given": {
+        "id": 42,
+        "giver_name": "John Doe",
+        "giver_id": 5,
+        "comment": "Great teamwork on the project!",
+        "dot_details_count": 2,
+        "thumbs_up_count": 1,
+        "ok_count": 1,
+        "loop_count": 0,
+        "created_at": "2025-09-15T14:30:00Z"
+      },
+      "is_read": false,
+      "created_at": "2025-09-15T14:30:00Z"
+    },
+    {
+      "id": 14,
+      "message": "You received 1 dot from Jane Smith",
+      "dots_given": {
+        "id": 41,
+        "giver_name": "Jane Smith",
+        "giver_id": 3,
+        "comment": "Excellent communication skills!",
+        "dot_details_count": 1,
+        "thumbs_up_count": 1,
+        "ok_count": 0,
+        "loop_count": 0,
+        "created_at": "2025-09-15T10:15:00Z"
+      },
+      "is_read": false,
+      "created_at": "2025-09-15T10:15:00Z"
+    }
+  ]
+}
+```
+
+**Important Notes:**
+- Returns only unread notifications
+- Notifications are ordered by creation date (newest first)
+- Each notification includes dot counts by type (thumbs_up, ok, loop)
+- Use `unread_count` to show notification badges in UI
+
+### 24. Mark All Notifications as Read 🔒
+```
+POST /api/user/notifications/mark-all-read/
+Authorization: Bearer <access_token>
+```
+
+Response (200):
+```json
+{
+  "message": "Successfully marked 3 notifications as read",
+  "marked_count": 3
+}
+```
+
+**Important Notes:**
+- Marks all unread notifications as read for the authenticated user
+- Returns count of notifications that were marked as read
+- Use this when user visits notifications page or clicks "mark all read"
+
 ## Admin Dots Management APIs
 
-### 21. Create Dots Category (Admin) 🔒👑
+### 25. Create Dots Category (Admin) 🔒👑
 ```
 POST /api/dots/admin/categories/
 Authorization: Bearer <admin_access_token>
@@ -861,7 +1024,7 @@ Error (400):
 }
 ```
 
-### 22. Update Dots Category (Admin) 🔒👑
+### 26. Update Dots Category (Admin) 🔒👑
 ```
 PATCH /api/dots/admin/categories/{category_id}/
 Authorization: Bearer <admin_access_token>
@@ -889,7 +1052,7 @@ Error (404):
 }
 ```
 
-### 23. Delete Dots Category (Admin) 🔒👑
+### 27. Delete Dots Category (Admin) 🔒👑
 ```
 DELETE /api/dots/admin/categories/{category_id}/
 Authorization: Bearer <admin_access_token>
@@ -904,7 +1067,7 @@ Error (404):
 }
 ```
 
-### 24. Create Dots Label (Admin) 🔒👑
+### 28. Create Dots Label (Admin) 🔒👑
 ```
 POST /api/dots/admin/labels/
 Authorization: Bearer <admin_access_token>
