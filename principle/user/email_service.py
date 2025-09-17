@@ -20,7 +20,7 @@ class PasswordResetEmailService:
             )
             
             # Create reset link for your frontend
-            reset_link = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}&email={user_email}"
+            reset_link = f"{settings.FRONTEND_URL}?token={reset_token}&email={user_email}"
             
             email_body = f"""
 Hello,
@@ -42,7 +42,7 @@ Your Team
                 to=[{"email": user_email}],
                 sender={
                     "email": settings.DEFAULT_FROM_EMAIL, 
-                    "name": "Your App Name"
+                    "name": "Feedback App"
                 },
                 subject="Reset Your Password",
                 text_content=email_body
