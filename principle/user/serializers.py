@@ -95,6 +95,8 @@ class UserCreateSerializer(serializers.ModelSerializer):
         return value
     
     def validate_email(self, value):
+        if not value.endswith('@lexaeon.com'):
+            raise serializers.ValidationError("Only lexaeon.com email addresses are allowed")
         if User.objects.filter(email=value).exists():
             raise serializers.ValidationError("User with this email already exists")
         return value
