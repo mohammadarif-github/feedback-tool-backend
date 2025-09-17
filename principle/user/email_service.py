@@ -20,7 +20,7 @@ class PasswordResetEmailService:
             )
             
             # Create reset link for your frontend
-            reset_link = f"{settings.FRONTEND_URL}/reset-password?token={reset_token}&email={user_email}"
+            reset_link = f"{settings.FRONTEND_URL}?token={reset_token}&email={user_email}"
             
             email_body = f"""
 Hello,
