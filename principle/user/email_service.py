@@ -42,7 +42,7 @@ Your Team
                 to=[{"email": user_email}],
                 sender={
                     "email": settings.DEFAULT_FROM_EMAIL, 
-                    "name": "Your App Name"
+                    "name": "Dots App"
                 },
                 subject="Reset Your Password",
                 text_content=email_body
