@@ -487,7 +487,7 @@ class UserDotsSummaryView(APIView):
             dot__receiver=user
         ).values(
             'dot__giver__id', 'dot__giver__email', 'dot__giver__first_name', 
-            'dot__giver__last_name', 'dot_type__type'
+            'dot__giver__last_name', 'dot_type__type', 'dot__giver__is_active'
         ).annotate(count=Count('id'))
         
         # Group by giver and calculate totals
@@ -498,6 +498,7 @@ class UserDotsSummaryView(APIView):
                 giver_stats[giver_id] = {
                     'id': giver_id,
                     'email': item['dot__giver__email'],
+                    'is_active' : item['dot__giver__is_active'],
                     'first_name': item['dot__giver__first_name'],
                     'last_name': item['dot__giver__last_name'],
                     'thumbs_up_count': 0,

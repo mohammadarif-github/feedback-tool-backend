@@ -17,7 +17,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.views import \
     TokenRefreshView as BaseTokenRefreshView
 
-from .email_service import PasswordResetEmailService
+from .email_service import PasswordResetEmailService, WelcomeEmailService
 from .models import Notification, PasswordResetToken, User
 from .serializers import (AdminPasswordResetSerializer,
                           ChangePasswordSerializer,
@@ -219,7 +219,33 @@ class AdminUserCreateView(APIView):
     def post(self, request):
         serializer = UserCreateSerializer(data=request.data)
         if serializer.is_valid():
+            # Capture the plain text password before it gets hashed
+            plain_password = serializer.validated_data['password']
+            user_email = serializer.validated_data['email']
+            user_first_name = serializer.validated_data['first_name']
+            user_last_name = serializer.validated_data['last_name']
+            
+            # Create the user
             user = serializer.save()
+            
+            # Send welcome email with credentials
+            try:
+                email_sent = WelcomeEmailService.send_welcome_email(
+                    user_email=user_email,
+                    user_first_name=user_first_name,
+                    user_last_name=user_last_name,
+                    user_password=plain_password
+                )
+                
+                if email_sent:
+                    logger.info(f"Welcome email sent successfully to {user_email}")
+                else:
+                    logger.warning(f"Failed to send welcome email to {user_email}")
+                    
+            except Exception as e:
+                logger.error(f"Error sending welcome email to {user_email}: {str(e)}")
+                # Continue with user creation even if email fails
+            
             return Response(
                 UserListSerializer(user).data, 
                 status=status.HTTP_201_CREATED
