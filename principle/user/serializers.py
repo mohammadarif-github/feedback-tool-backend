@@ -1,8 +1,9 @@
 # user/serializers.py
+import logging
 from collections import defaultdict
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import Count
@@ -11,6 +12,8 @@ from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import Notification, User
+
+logger = logging.getLogger(__name__)
 
 
 class TokenRefreshSerializer(serializers.Serializer):
@@ -34,11 +37,36 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
     
     def validate(self, attrs):
+        email = attrs.get('email') or attrs.get('username')
+        password = attrs.get('password')
+        
+        logger.info(f"Login attempt for email: {email}")
+        
+        # Step 1: Check if user exists
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            logger.warning(f"Login failed - user not found: {email}")
+            raise serializers.ValidationError("User with this email doesn't exist")
+        
+        # Step 2: Check if account is active
+        if not user.is_active:
+            logger.warning(f"Login failed - inactive account: {email}")
+            raise serializers.ValidationError("Your account has been deactivated. Please contact support.")
+        
+        # Step 3: Check password
+        authenticated_user = authenticate(username=email, password=password)
+        if authenticated_user is None:
+            logger.warning(f"Login failed - wrong password: {email}")
+            raise serializers.ValidationError("Your password is incorrect")
+        
+        logger.info(f"Login successful for: {email}")
         data = super().validate(attrs)
         data['user_id'] = self.user.id
         data['email'] = self.user.email
         data['role'] = self.user.role
         return data
+
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(
@@ -65,6 +93,8 @@ class ChangePasswordSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs['new_password'] != attrs['confirm_password']:
             raise serializers.ValidationError("New passwords don't match")
+        if attrs['old_password'] == attrs['new_password']:
+            raise serializers.ValidationError("New password must be different from the old password")
         return attrs
     
     def validate_new_password(self, value):
