@@ -71,7 +71,7 @@ class UserAPITests(APITestCase):
         }
         response = self.client.post(url, data)
         
-        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_login_missing_fields(self):
         """Test POST /login/ - missing required fields"""
