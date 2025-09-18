@@ -460,9 +460,7 @@ class ForgotPasswordView(APIView):
             # Create new token
             reset_token = PasswordResetToken.objects.create(user=user)
             
-            # Send email
-            print(reset_token.token)
-            print(email)
+            
             email_sent = PasswordResetEmailService.send_reset_email(
                 email, 
                 reset_token.token
