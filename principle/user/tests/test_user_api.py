@@ -21,7 +21,7 @@ class UserAPITests(APITestCase):
         # Create test users
         self.regular_user = User.objects.create_user(
             email='user@lexaeon.com',
-            password='TestPass123!', #nosec
+            password='TestPass123!', # nosec
             first_name='John',
             last_name='Doe',
             role='team_member'
@@ -29,7 +29,7 @@ class UserAPITests(APITestCase):
         
         self.admin_user = User.objects.create_user(
             email='admin@lexaeon.com',
-            password='AdminPass123!', #nosec
+            password='AdminPass123!', # nosec
             first_name='Admin',
             last_name='User',
             role='admin'
@@ -37,7 +37,7 @@ class UserAPITests(APITestCase):
         
         self.target_user = User.objects.create_user(
             email='target@lexaeon.com',
-            password='TargetPass123!', #nosec
+            password='TargetPass123!', # nosec
             first_name='Target',
             last_name='User',
             role='team_member'
@@ -575,7 +575,7 @@ class UserAPITests(APITestCase):
         # Create reset token
         reset_token = PasswordResetToken.objects.create(
             user=self.regular_user,
-            token='valid-reset-token-123' #nosec
+            token='valid-reset-token-123' # nosec
         )
         
         url = reverse('reset_password')
@@ -617,7 +617,7 @@ class UserAPITests(APITestCase):
         # Create expired token
         reset_token = PasswordResetToken.objects.create(
             user=self.regular_user,
-            token='expired-token-123' #nosec
+            token='expired-token-123' # nosec
         )
         # Set expires_at to past time to make it expired
         reset_token.expires_at = timezone.now() - timedelta(hours=1)
@@ -639,7 +639,7 @@ class UserAPITests(APITestCase):
         """Test POST /auth/reset-password/ - already used token"""
         reset_token = PasswordResetToken.objects.create(
             user=self.regular_user,
-            token='used-token-123', #nosec
+            token='used-token-123', # nosec
             is_used=True
         )
         
@@ -659,7 +659,7 @@ class UserAPITests(APITestCase):
         """Test POST /auth/reset-password/ - password mismatch"""
         reset_token = PasswordResetToken.objects.create(
             user=self.regular_user,
-            token='valid-token-123' #nosec
+            token='valid-token-123' # nosec
         )
         
         url = reverse('reset_password')
@@ -710,7 +710,7 @@ class UserModelTests(TestCase):
         user = User.objects.create_user(**self.user_data)
         token = PasswordResetToken.objects.create(
             user=user,
-            token='test-token-123' #nosec
+            token='test-token-123' # nosec
         )
         
         self.assertEqual(str(token), f"Password reset token for {user.email}")
