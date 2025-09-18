@@ -73,6 +73,9 @@ class PasswordResetToken(models.Model):
     @property
     def is_valid(self):
         return not self.is_used and not self.is_expired
+    
+    def __str__(self):
+        return f"Password reset token for {self.user.email}"
 
 class Notification(models.Model):
     dots_given = models.ForeignKey(DotsGiven, on_delete=models.CASCADE, null=True, blank=True)

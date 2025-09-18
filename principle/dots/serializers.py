@@ -90,6 +90,30 @@ class DotsGivenCreateSerializer(serializers.Serializer):
         
         return value
     
+    def validate_details(self, value):
+        """Ensure no duplicate labels in the same dots operation"""
+        label_ids = [detail_data['label_id'] for detail_data in value]
+        
+        if len(set(label_ids)) != len(label_ids):
+            seen = set()
+            duplicates = set()
+            for label_id in label_ids:
+                if label_id in seen:
+                    duplicates.add(label_id)
+                seen.add(label_id)
+            
+            logger.error(f"Duplicate labels found: {list(duplicates)}")
+            raise serializers.ValidationError(
+                f"Duplicate labels not allowed in the same dots operation. "
+                f"Duplicate label IDs: {list(duplicates)}"
+            )
+        
+        if len(label_ids) > 5:
+            logger.error("More than 5 labels provided")
+            raise serializers.ValidationError("A maximum of 5 labels can be assigned per dots operation")
+        
+        return value
+    
     def validate(self, attrs):
         request = self.context.get('request')
         if request and request.user.id in attrs['receiver_ids']:
