@@ -91,6 +91,7 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'get_apis': '100/hour',
         'post_apis': '100/hour',
+        'email_apis': '5/minute',
     }
 }
 
