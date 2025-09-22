@@ -1,9 +1,12 @@
+import jwt
 import structlog
 from core.permissions import IsBusinessAdmin
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import F
+from django.utils import timezone
 from dots.models import DotsDetails
 from drf_spectacular.openapi import OpenApiResponse
 from drf_spectacular.utils import OpenApiExample, extend_schema
@@ -19,7 +22,8 @@ from rest_framework_simplejwt.views import \
     TokenRefreshView as BaseTokenRefreshView
 
 from .email_service import PasswordResetEmailService, WelcomeEmailService
-from .models import Notification, PasswordResetToken, User
+from .models import (BlacklistedAccessToken, Notification, PasswordResetToken,
+                     User)
 from .serializers import (AdminPasswordResetSerializer,
                           ChangePasswordSerializer,
                           CustomTokenObtainPairSerializer,
@@ -154,44 +158,69 @@ class ChangePasswordView(APIView):
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
     
-    @extend_schema(
-        summary="Logout user",
-        description="Logout user by blacklisting the refresh token",
-        request=LogoutSerializer,
-        responses={200: OpenApiResponse(description="Logout successful")}
-    )
     def post(self, request):
-        serializer = LogoutSerializer(data=request.data)
+        user_email = getattr(request.user, 'email', 'unknown')
         
+        serializer = LogoutSerializer(data=request.data)
         if not serializer.is_valid():
+            logger.warning(f"Logout failed for {user_email} - invalid data")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
         try:
+            # Blacklist refresh token (existing code)
             refresh_token = serializer.validated_data['refresh']
             token = RefreshToken(refresh_token)
             token.blacklist()
-            return Response({'message': 'Logout successful'})
+            
+            # NEW: Blacklist current access token
+            auth_header = request.META.get('HTTP_AUTHORIZATION')
+            if auth_header and auth_header.startswith('Bearer '):
+                access_token = auth_header.split(' ')[1]
+                
+                try:
+                    # Decode to get JTI and expiration
+                    payload = jwt.decode(
+                        access_token,
+                        settings.SECRET_KEY,
+                        algorithms=['HS256']
+                    )
+                    
+                    jti = payload.get('jti')
+                    exp = payload.get('exp')
+                    
+                    if jti and exp:
+                        # Convert exp timestamp to datetime
+                        expires_at = timezone.datetime.fromtimestamp(exp, tz=timezone.utc)
+                        
+                        # Create blacklist entry
+                        BlacklistedAccessToken.objects.create(
+                            jti=jti,
+                            user=request.user,
+                            expires_at=expires_at
+                        )
+                        
+                        logger.info(f"Access token blacklisted for {user_email}")
+                
+                except jwt.DecodeError:
+                    logger.warning(f"Could not decode access token for {user_email}")
+                except Exception as e:
+                    logger.error(f"Error blacklisting access token for {user_email}: {str(e)}")
+            
+            logger.info(f"User {user_email} logged out successfully")
+            return Response({'message': 'Logout successful'}, status=status.HTTP_200_OK)
             
         except TokenError as e:
-            # If token is already blacklisted, logout is essentially successful
-            if "blacklisted" in str(e).lower():
-                return Response({'message': 'Logout successful'})
+            # Handle refresh token errors (existing code)
+            error_message = str(e).lower()
+            if any(word in error_message for word in ['blacklisted', 'expired', 'invalid']):
+                logger.info(f"User {user_email} logout - token already invalid")
+                return Response({'message': 'Logout successful'}, status=status.HTTP_200_OK)
             else:
-                return Response(
-                    {'error': f'Token error: {str(e)}'}, 
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-        except AttributeError:
-            return Response(
-                {'error': 'Blacklist not configured. Install rest_framework_simplejwt.token_blacklist'}, 
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
+                logger.error(f"Logout token error for {user_email}: {str(e)}")
+                return Response({'error': f'Token error: {str(e)}'}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
-            return Response(
-                {'error': f'Unexpected error: {str(e)}'}, 
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
-            
+            logger.error(f"Unexpected logout error for {user_email}: {str(e)}")
+            return Response({'error': 'An error occurred during logout'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class AdminUserCreateView(APIView):
     permission_classes = [IsAuthenticated, IsBusinessAdmin]

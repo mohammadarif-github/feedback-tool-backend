@@ -12,6 +12,7 @@ from django.utils.html import strip_tags
 from django.utils.timezone import now
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from .models import Notification, User
 
@@ -75,6 +76,12 @@ class LogoutSerializer(serializers.Serializer):
         required=True,
         help_text="Refresh token to blacklist"
     )
+    
+    def validate_refresh(self, value):
+        if not value or not value.strip():
+            raise serializers.ValidationError("Refresh token cannot be empty")
+        return value.strip()
+
 
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
@@ -315,9 +322,8 @@ def clean_name_field(value, field_name):
     if len(cleaned_value) > 50:
         raise serializers.ValidationError(f"{field_name} is too long (max 50 characters)")
     
-    # Allow only safe characters for names
-    # Includes international characters, spaces, hyphens, apostrophes, dots
     name_pattern = r'^[a-zA-ZÀ-ÿ\u0100-\u017F\u0180-\u024F\s\'\-\.]+$'
+    
     if not re.match(name_pattern, cleaned_value):
         raise serializers.ValidationError(f"{field_name} contains invalid characters")
     
