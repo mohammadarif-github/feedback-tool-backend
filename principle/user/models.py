@@ -99,3 +99,18 @@ def create_dot_notification(sender, instance, created, **kwargs):
             recipient=instance.receiver,
             is_read=False
         )
+        
+class BlacklistedAccessToken(models.Model):
+    jti = models.CharField(max_length=255, unique=True, db_index=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    blacklisted_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()  # When the token naturally expires
+    
+    class Meta:
+        indexes = [
+            models.Index(fields=['jti']),
+            models.Index(fields=['expires_at']),
+        ]
+    
+    def __str__(self):
+        return f"Blacklisted token for {self.user.email}"
