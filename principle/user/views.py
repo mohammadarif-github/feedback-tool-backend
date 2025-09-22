@@ -158,6 +158,16 @@ class ChangePasswordView(APIView):
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
     
+    @extend_schema(
+        summary="Logout user",
+        description="Logout user by blacklisting both refresh and access tokens",
+        request=LogoutSerializer,
+        responses={
+            200: OpenApiResponse(description="Logout successful"),
+            400: OpenApiResponse(description="Invalid token"),
+            500: OpenApiResponse(description="Server error")
+        }
+    )
     def post(self, request):
         user_email = getattr(request.user, 'email', 'unknown')
         
