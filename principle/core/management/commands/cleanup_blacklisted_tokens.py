@@ -1,4 +1,3 @@
-# Create user/management/commands/cleanup_blacklisted_tokens.py
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone

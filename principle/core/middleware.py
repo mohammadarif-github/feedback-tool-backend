@@ -1,4 +1,3 @@
-# Create new file: core/middleware.py
 
 import jwt
 from django.conf import settings
