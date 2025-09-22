@@ -2,6 +2,7 @@ import logging
 
 from rest_framework import serializers
 from user.models import User
+from user.serializers import clean_name_field
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 
@@ -271,27 +272,38 @@ class DotsCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = DotsCategory
         fields = ['id', 'name']
-        
+    
     def validate_name(self, value):
-        # Check for duplicates, excluding current instance if updating
-        queryset = DotsCategory.objects.filter(name__iexact=value)
+        # Apply injection protection and cleaning
+        cleaned_value = clean_name_field(value, 'category name')
+        
+        # Check for duplicates using cleaned value
+        queryset = DotsCategory.objects.filter(name__iexact=cleaned_value)
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
         
         if queryset.exists():
             raise serializers.ValidationError("A category with this name already exists.")
-        return value
+        
+        return cleaned_value
 
 class DotsLabelSerializer(serializers.ModelSerializer):
     class Meta:
         model = DotsLabel
         fields = ['id', 'category', 'label']
+    
+    def validate_label(self, value):
+        # Apply injection protection and cleaning to label text
+        return clean_name_field(value, 'label')
         
     def validate(self, data):
-        # Check for duplicate label within same category
+        # The label has already been cleaned by validate_label
+        cleaned_label = data['label']
+        
+        # Check for duplicate label within same category using cleaned value
         queryset = DotsLabel.objects.filter(
             category=data['category'], 
-            label__iexact=data['label']
+            label__iexact=cleaned_label
         )
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
@@ -299,6 +311,7 @@ class DotsLabelSerializer(serializers.ModelSerializer):
         if queryset.exists():
             raise serializers.ValidationError("This label already exists in the selected category.")
         return data
+
     
 class DotsDetailsUpdateSerializer(serializers.Serializer):
     label_id = serializers.IntegerField()

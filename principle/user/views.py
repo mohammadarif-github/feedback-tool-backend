@@ -10,6 +10,7 @@ from drf_spectacular.utils import OpenApiExample, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -43,6 +44,7 @@ class TokenRefreshView(BaseTokenRefreshView):
         responses={200: TokenRefreshResponseSerializer},
         summary="Refresh JWT Token"
     )
+    
     def post(self, request, *args, **kwargs):
         return super().post(request, *args, **kwargs)
 
@@ -92,6 +94,8 @@ class UserListView(APIView):
 
 class ChangePasswordView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'post_apis'
     
     @extend_schema(
         summary="Change password",
@@ -353,6 +357,8 @@ class AdminUserDetailView(APIView):
 
 class AdminResetPasswordView(APIView):
     permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'post_apis'
     
     @extend_schema(
         summary="Reset user password (Admin only)",
@@ -396,6 +402,8 @@ class AdminResetPasswordView(APIView):
     
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'email_apis'
     
     @extend_schema(
         summary="Request password reset",

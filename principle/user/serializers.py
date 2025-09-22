@@ -1,5 +1,6 @@
 # user/serializers.py
 import logging
+import re
 from collections import defaultdict
 from datetime import timedelta
 
@@ -7,6 +8,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import Count
+from django.utils.html import strip_tags
 from django.utils.timezone import now
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -79,11 +81,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = User
         fields = ('id', 'email', 'first_name', 'last_name', 'role', 'dots_given', 'dots_received')
         read_only_fields = ('id', 'email', 'role', 'dots_given', 'dots_received')
-        
-class UserUpdateSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = User
-        fields = ('first_name', 'last_name')
 
 class ChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(required=True)
@@ -131,6 +128,12 @@ class UserCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("User with this email already exists")
         return value
     
+    def validate_first_name(self, value):
+        return clean_name_field(value, 'first_name')
+    
+    def validate_last_name(self, value):
+        return clean_name_field(value, 'last_name')
+    
     def create(self, validated_data):
         validated_data.pop('confirm_password')
         password = validated_data.pop('password')
@@ -144,6 +147,12 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('first_name', 'last_name', 'role', 'is_active')
+        
+    def validate_first_name(self, value):
+        return clean_name_field(value, 'first_name')
+    
+    def validate_last_name(self, value):
+        return clean_name_field(value, 'last_name')
 
 class UserListSerializer(serializers.ModelSerializer):
     class Meta:
@@ -289,3 +298,48 @@ class MarkAllReadResponseSerializer(serializers.Serializer):
     message = serializers.CharField()
     marked_count = serializers.IntegerField()
     
+
+
+def clean_name_field(value, field_name):
+    """Helper method to clean and validate name fields"""
+    if not value:
+        return value
+        
+    # Strip HTML tags and trim whitespace
+    cleaned_value = strip_tags(value).strip()
+    
+    # Basic length validation
+    if len(cleaned_value) < 1:
+        raise serializers.ValidationError(f"{field_name} cannot be empty")
+    
+    if len(cleaned_value) > 50:
+        raise serializers.ValidationError(f"{field_name} is too long (max 50 characters)")
+    
+    # Allow only safe characters for names
+    # Includes international characters, spaces, hyphens, apostrophes, dots
+    name_pattern = r'^[a-zA-ZÀ-ÿ\u0100-\u017F\u0180-\u024F\s\'\-\.]+$'
+    if not re.match(name_pattern, cleaned_value):
+        raise serializers.ValidationError(f"{field_name} contains invalid characters")
+    
+    # Check for suspicious injection patterns
+    suspicious_patterns = [
+        r'<script.*?>',    # Script tags
+        r'javascript:',    # JavaScript protocol
+        r'on\w+\s*=',     # Event handlers (onclick, onload, etc.)
+        r'DROP\s+TABLE',   # SQL injection
+        r'SELECT\s+\*',    # SQL injection
+        r'UNION\s+SELECT', # SQL injection
+        r'INSERT\s+INTO',  # SQL injection
+        r'DELETE\s+FROM',  # SQL injection
+        r'UPDATE\s+SET',   # SQL injection
+        r'--',             # SQL comments
+        r'/\*.*?\*/',      # SQL block comments
+        r'eval\s*\(',      # JavaScript eval
+        r'expression\s*\(', # CSS expression
+    ]
+    
+    for pattern in suspicious_patterns:
+        if re.search(pattern, cleaned_value, re.IGNORECASE):
+            raise serializers.ValidationError(f"Invalid characters detected in {field_name}")
+    
+    return cleaned_value

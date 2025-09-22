@@ -18,6 +18,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.viewsets import ViewSet
 from user.models import User
@@ -79,6 +80,8 @@ class DotsCategoryWithLabelsView(APIView):
     
 class GiveDotsView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'post_apis'
     
     @extend_schema(
         summary="Give dots to colleagues (single or multiple)",
@@ -191,33 +194,6 @@ class DotsGivenUpdateAPIView(APIView):
             return dots_given
         except DotsGiven.DoesNotExist:
             raise NotFound("Dots record not found")
-    
-    @extend_schema(
-        summary="Get dots record for editing",
-        description="Retrieve a specific dots record with details for editing",
-        responses={
-            200: DotsGivenResponseSerializer,
-            403: OpenApiResponse(description="Permission denied - not the giver"),
-            404: OpenApiResponse(description="Dots record not found")
-        }
-    )
-    def get(self, request, pk):
-        """Get dots record for editing"""
-        try:
-            dots_given = self.get_object(pk)
-            serializer = DotsGivenResponseSerializer(dots_given, context={'request': request})
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        
-        except PermissionDenied as e:
-            return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
-        except NotFound as e:
-            return Response({'error': str(e)}, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
-            logger.error(f"Error fetching dots record {pk}: {str(e)}")
-            return Response(
-                {'error': 'Failed to fetch dots record'}, 
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR
-            )
     
     @extend_schema(
         summary="Update dots record",
@@ -909,4 +885,3 @@ class DotsLabelDetailView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
         except DotsLabel.DoesNotExist:
             return Response({'error': 'Label not found'}, status=status.HTTP_404_NOT_FOUND)
-        
