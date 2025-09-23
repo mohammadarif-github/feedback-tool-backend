@@ -27,8 +27,67 @@ services:
       - FRONTEND_URL=${FRONTEND_URL}
       - BREVO_API_KEY=${BREVO_API_KEY}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
     depends_on:
       - db
+      - redis
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  celery:
+    build:
+      context: .
+      args:
+        - DEV=true
+    volumes:
+      - ./principle:/app
+      - ./logs:/var/log
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             sleep 5 &&
+             celery -A principle worker -l info"
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=devdb
+      - DB_USER=devuser
+      - DB_PASS=principle_db_pass
+      - DEBUG=1
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+
+  celery-beat:
+    build:
+      context: .
+      args:
+        - DEV=true
+    volumes:
+      - ./principle:/app
+      - ./logs:/var/log
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             sleep 10 &&
+             python manage.py migrate &&
+             celery -A principle beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler"
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=devdb
+      - DB_USER=devuser
+      - DB_PASS=principle_db_pass
+      - DEBUG=1
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
 
   db:
     image: postgres:13-alpine

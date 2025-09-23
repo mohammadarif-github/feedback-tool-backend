@@ -58,7 +58,8 @@ INSTALLED_APPS = [
     'corsheaders',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
-    'django_crontab'
+    'django_crontab',
+    'django_celery_beat',
 ]
 
 MIDDLEWARE = [
@@ -378,3 +379,18 @@ if not os.environ.get('GITHUB_ACTIONS'):
     # Add file handlers to the logger
     for logger in LOGGING['loggers']:
         LOGGING['loggers'][logger]['handlers'].extend(['info_file', 'error_file'])
+
+# Celery Configuration
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', 'redis://localhost:6379/0')
+CELERY_RESULT_BACKEND = os.environ.get('CELERY_RESULT_BACKEND', 'redis://localhost:6379/0')
+CELERY_ACCEPT_CONTENT = ['json']
+CELERY_TASK_SERIALIZER = 'json'
+CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TIMEZONE = 'UTC'
+CELERY_ENABLE_UTC = True
+
+# Celery Beat Configuration
+CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
+
+# Auto-discover tasks from all apps
+CELERY_AUTODISCOVER_TASKS = True
