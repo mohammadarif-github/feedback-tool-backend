@@ -12,16 +12,16 @@ python manage.py migrate
 
 uwsgi \
     --socket :9000 \
-    --workers 4 \
-    --threads 2 \
+    --workers 2 \
+    --threads 4 \
     --master \
     --enable-threads \
     --thunder-lock \
     --listen 512 \
     --module principle.wsgi \
-    --harakiri 60 \
+    --harakiri 30 \
     --buffer-size 65535 \
-    --max-requests 4000 \
+    --max-requests 1000 \
     --vacuum \
     --die-on-term \
     --stats :9190 \
