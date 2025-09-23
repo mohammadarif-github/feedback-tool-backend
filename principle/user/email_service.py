@@ -73,7 +73,7 @@ class WelcomeEmailService:
                 sib_api_v3_sdk.ApiClient(configuration)
             )
             
-            login_url = f'http://localhost:3000/'
+            login_url = f'https://internal-feedback-tool-fe.vercel.app/'
             
             email_body = f"""
 Hello {user_first_name},
