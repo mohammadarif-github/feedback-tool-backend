@@ -30,6 +30,7 @@ class User(AbstractUser):
         ('team_member', 'Team Member'),
         ('manager', 'Manager'),
         ('admin', 'Admin/CEO'),
+        ('system', 'System User'),
     ]
     
     username = None
@@ -43,6 +44,8 @@ class User(AbstractUser):
     # Google OAuth fields
     google_id = models.CharField(max_length=100, blank=True, null=True, unique=True)
     is_google_user = models.BooleanField(default=False)
+    
+    last_dots_given = models.DateTimeField(null=True, blank=True)
     
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = []
