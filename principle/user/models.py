@@ -52,6 +52,9 @@ class User(AbstractUser):
     
     objects = UserManager()
     
+    def is_system_user(self):
+        return self.role == 'system'
+    
     def __str__(self):
         return self.email
 
@@ -117,3 +120,10 @@ class BlacklistedAccessToken(models.Model):
     
     def __str__(self):
         return f"Blacklisted token for {self.user.email}"
+    
+@receiver(post_save, sender=DotsGiven)
+def update_user_activity(sender, instance, created, **kwargs):
+    if created:
+        # Update giver's last activity
+        instance.giver.last_dots_given = timezone.now()
+        instance.giver.save(update_fields=['last_dots_given'])
