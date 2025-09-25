@@ -1,10 +1,9 @@
-
 import jwt
-from django.conf import settings
+import structlog
 from django.http import JsonResponse
-from rest_framework_simplejwt.authentication import JWTAuthentication
 from user.models import BlacklistedAccessToken
 
+logger = structlog.get_logger("api.security")
 
 class AccessTokenBlacklistMiddleware:
     def __init__(self, get_response):
@@ -24,13 +23,17 @@ class AccessTokenBlacklistMiddleware:
                 jti = unverified_payload.get('jti')
                 
                 if jti:
+                    
                     if BlacklistedAccessToken.objects.filter(jti=jti).exists():
+                        logger.warning(f"Blocked blacklisted token: {jti[:8]}...")
                         return JsonResponse(
                             {'error': 'Token has been revoked'}, 
                             status=401
                         )
+                        
             except jwt.DecodeError:
-                pass # nosec
+                logger.warning("Invalid JWT token format")
+                pass
         
         response = self.get_response(request)
         return response

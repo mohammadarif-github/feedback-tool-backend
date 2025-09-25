@@ -253,6 +253,39 @@ SPECTACULAR_SETTINGS = {
 
 }
 
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': os.environ.get('REDIS_URL', 'redis://redis:6379/1'),
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+            'CONNECTION_POOL_KWARGS': {
+                'max_connections': 50,
+                'retry_on_timeout': True,
+            },
+            'SERIALIZER': 'django_redis.serializers.json.JSONSerializer',
+            'COMPRESSOR': 'django_redis.compressors.zlib.ZlibCompressor',
+        },
+        'TIMEOUT': 300,  # 5 minutes default
+        'KEY_PREFIX': 'principle',
+        'VERSION': 1,
+    }
+}
+
+# Use Redis for sessions
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_CACHE_ALIAS = 'default'
+SESSION_COOKIE_AGE = 3600  # 1 hour
+
+# Cache configuration
+CACHE_TTL = {
+    'user_profile': 1800,      # 30 minutes
+    'user_auth': 1800,         # 30 minutes (matches JWT)
+    'blacklist_token': 3600,   # 1 hour
+    'notifications': 300,      # 5 minutes
+    'user_list': 600,         # 10 minutes
+    'dots_count': 900,        # 15 minutes
+}
 
 # Internationalization
 # https://docs.djangoproject.com/en/5.0/topics/i18n/
