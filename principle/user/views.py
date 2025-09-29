@@ -88,11 +88,18 @@ class UserListView(APIView):
     
     @extend_schema(
         summary="List all users",
-        description="Get list of all active users",
+        description="Get list of all active users (excluding current user and system users)",
         responses={200: UserProfileSerializer(many=True)}
     )
     def get(self, request):
-        users = User.objects.filter(is_active=True).exclude(id=request.user.id).order_by('first_name', 'last_name')
+        users = User.objects.filter(
+            is_active=True
+        ).exclude(
+            id=request.user.id
+        ).exclude(
+            role='system'
+        ).order_by('first_name', 'last_name')
+        
         serializer = UserProfileSerializer(users, many=True)
         return Response(serializer.data)
 

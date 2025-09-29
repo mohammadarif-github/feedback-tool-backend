@@ -1,11 +1,11 @@
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from celery import shared_task
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from dots.models import DotsDetails, DotsGiven, DotsLabel, DotType
-from dots.views import get_business_days_ago
 from user.models import User
 
 logger = logging.getLogger('api.business')
@@ -75,9 +75,9 @@ def find_inactive_dot_givers(business_days=4):
         ).exclude(
             last_dots_given__gte=cutoff_date  # Exclude users who gave dots recently
         ).exclude(
-            # Exclude users who received system dots in last 7 days (prevent spam)
+            # Exclude users who received system dots in last 4 days (prevent spam)
             dots_received_by__giver__role='system',
-            dots_received_by__created_at__gte=timezone.now() - timedelta(days=7)
+            dots_received_by__created_at__gte=timezone.now() - timedelta(days=4)
         ).distinct()
         
         return list(inactive_users)
@@ -179,3 +179,15 @@ def give_accountability_dots(system_user, inactive_users, config):
             })
     
     return results
+
+def get_business_days_ago(days=4):
+    """Calculate date that is X business days ago (excluding weekends)"""
+    current_date = timezone.now().date()
+    business_days_count = 0
+    
+    while business_days_count < days:
+        current_date -= timedelta(days=1)
+        if current_date.weekday() < 5:  # Monday=0, Friday=4
+            business_days_count += 1
+    
+    return timezone.make_aware(datetime.combine(current_date, datetime.min.time()))
