@@ -1,7 +1,6 @@
 # dots/views.py
 import csv
 import logging
-from datetime import datetime, timedelta
 
 import pandas as pd
 from core.authentication import AdminSessionAuthentication
@@ -9,8 +8,6 @@ from core.permissions import IsAdminUser, IsBusinessAdmin
 from django.db import transaction
 from django.db.models import Count, Max
 from django.http import HttpResponse
-from django.shortcuts import render
-from django.utils import timezone
 from drf_spectacular.openapi import OpenApiTypes
 from drf_spectacular.utils import (OpenApiExample, OpenApiResponse,
                                    extend_schema)
@@ -887,15 +884,3 @@ class DotsLabelDetailView(APIView):
             return Response(status=status.HTTP_204_NO_CONTENT)
         except DotsLabel.DoesNotExist:
             return Response({'error': 'Label not found'}, status=status.HTTP_404_NOT_FOUND)
-
-def get_business_days_ago(days=4):
-    """Calculate date that is X business days ago (excluding weekends)"""
-    current_date = timezone.now().date()
-    business_days_count = 0
-    
-    while business_days_count < days:
-        current_date -= timedelta(days=1)
-        if current_date.weekday() < 5:  # Monday=0, Friday=4
-            business_days_count += 1
-    
-    return timezone.make_aware(datetime.combine(current_date, datetime.min.time()))
