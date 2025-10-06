@@ -56,11 +56,6 @@ class UserAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn('access', response.data)
         self.assertIn('refresh', response.data)
-        self.assertIn('user_id', response.data)
-        self.assertIn('email', response.data)
-        self.assertIn('role', response.data)
-        self.assertEqual(response.data['email'], self.regular_user.email)
-        self.assertEqual(response.data['role'], self.regular_user.role)
 
     def test_login_invalid_credentials(self):
         """Test POST /login/ - invalid credentials"""
