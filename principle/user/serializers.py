@@ -31,6 +31,7 @@ class TokenRefreshResponseSerializer(serializers.Serializer):
         ref_name = 'TokenRefreshResponse'
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+    
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
@@ -64,11 +65,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         
         logger.info(f"Login successful for: {email}")
         data = super().validate(attrs)
-        data['user_id'] = self.user.id
-        data['email'] = self.user.email
-        data['role'] = self.user.role
         return data
-
 
 class LogoutSerializer(serializers.Serializer):
     refresh = serializers.CharField(
