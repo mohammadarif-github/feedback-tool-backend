@@ -25,7 +25,7 @@ services:
       - DB_PASS=principle_db_pass
       - DEBUG=1
       - FRONTEND_URL=${FRONTEND_URL}
-      - BREVO_API_KEY=${BREVO_API_KEY}
+      - POSTMARK_API_KEY=${POSTMARK_API_KEY}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
