@@ -1,9 +1,8 @@
 # services/email_service.py
 import logging
 
-import sib_api_v3_sdk
 from django.conf import settings
-from sib_api_v3_sdk.rest import ApiException
+from postmarker.core import PostmarkClient
 
 logger = logging.getLogger(__name__)
 
@@ -12,12 +11,8 @@ class PasswordResetEmailService:
     @staticmethod
     def send_reset_email(user_email, reset_token):
         try:
-            # Configure Brevo API (same as your existing setup)
-            configuration = sib_api_v3_sdk.Configuration()
-            configuration.api_key['api-key'] = settings.BREVO_API_KEY
-            api_instance = sib_api_v3_sdk.TransactionalEmailsApi(
-                sib_api_v3_sdk.ApiClient(configuration)
-            )
+            # Initialize Postmark client
+            postmark = PostmarkClient(server_token=settings.POSTMARK_API_KEY)
             
             # Create reset link for your frontend
             reset_link = f"{settings.FRONTEND_URL}?token={reset_token}&email={user_email}"
@@ -34,44 +29,31 @@ This link will expire in 30 minutes for security reasons.
 If you didn't request this password reset, please ignore this email.
 
 Best regards,
-Your Team
+Internal Feedback App Team
             """
             
-            # Create email object
-            email = sib_api_v3_sdk.SendSmtpEmail(
-                to=[{"email": user_email}],
-                sender={
-                    "email": settings.DEFAULT_FROM_EMAIL, 
-                    "name": "Internal Feedback App"
-                },
-                subject="Reset Your Password",
-                text_content=email_body
+            # Send email using Postmark
+            response = postmark.emails.send(
+                From=settings.DEFAULT_FROM_EMAIL,
+                To=user_email,
+                Subject="Reset Your Password",
+                TextBody=email_body
             )
             
-            # Send email
-            api_response = api_instance.send_transac_email(email)
-            logger.info(f"Password reset email sent to {user_email}: {api_response}")
-            
+            logger.info(f"Password reset email sent to {user_email}: {response}")
             return True
             
-        except ApiException as e:
-            logger.error(f"Brevo API error: {e}")
-            return False
         except Exception as e:
-            logger.error(f"Email sending failed: {str(e)}")
+            logger.error(f"Postmark email sending failed: {str(e)}")
             return False
-        
+
 class WelcomeEmailService:
     
     @staticmethod
     def send_welcome_email(user_email, user_first_name, user_last_name, user_password):
         try:
-            # Configure Brevo API
-            configuration = sib_api_v3_sdk.Configuration()
-            configuration.api_key['api-key'] = settings.BREVO_API_KEY
-            api_instance = sib_api_v3_sdk.TransactionalEmailsApi(
-                sib_api_v3_sdk.ApiClient(configuration)
-            )
+            # Initialize Postmark client
+            postmark = PostmarkClient(server_token=settings.POSTMARK_API_KEY)
             
             login_url = f'https://internal-feedback-tool-fe.vercel.app/'
             
@@ -94,26 +76,17 @@ Best regards,
 Internal Feedback App Team
             """
             
-            # Create email object
-            email = sib_api_v3_sdk.SendSmtpEmail(
-                to=[{"email": user_email}],
-                sender={
-                    "email": settings.DEFAULT_FROM_EMAIL, 
-                    "name": "Internal Feedback App"
-                },
-                subject="Welcome to Internal Feedback App - Your Account Details",
-                text_content=email_body
+            # Send email using Postmark
+            response = postmark.emails.send(
+                From=settings.DEFAULT_FROM_EMAIL,
+                To=user_email,
+                Subject="Welcome to Internal Feedback App - Your Account Details",
+                TextBody=email_body
             )
             
-            # Send email
-            api_response = api_instance.send_transac_email(email)
-            logger.info(f"Welcome email sent to {user_email}: {api_response}")
-            
+            logger.info(f"Welcome email sent to {user_email}: {response}")
             return True
             
-        except ApiException as e:
-            logger.error(f"Brevo API error when sending welcome email: {e}")
-            return False
         except Exception as e:
-            logger.error(f"Welcome email sending failed: {str(e)}")
+            logger.error(f"Postmark welcome email sending failed: {str(e)}")
             return False
