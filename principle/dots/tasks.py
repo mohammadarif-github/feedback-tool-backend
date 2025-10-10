@@ -56,7 +56,7 @@ def check_inactive_dot_givers(self, business_days=4):
 def get_system_user():
     """Get the system user (dotbot)"""
     try:
-        return User.objects.get(email='dotbot@lexaon.com', role='system')
+        return User.objects.get(email='dotbot@lexaon.com', role='system', is_active=True)
     except User.DoesNotExist:
         logger.error("System user dotbot@lexaon.com not found")
         return None

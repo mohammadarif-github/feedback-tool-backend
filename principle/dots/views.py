@@ -431,9 +431,15 @@ class UserDotsSummaryView(APIView):
         except User.DoesNotExist:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
         
-        # 1. Basic stats
-        total_dots_given = user.dots_given
-        total_dots_received = user.dots_received
+        # 1. Basic stats - Calculate from actual database records for consistency
+        total_dots_given = DotsDetails.objects.filter(dot__giver=user).count()
+        total_dots_received = DotsDetails.objects.filter(dot__receiver=user).count()
+        
+        # Update cached counters in database if they don't match
+        if user.dots_given != total_dots_given or user.dots_received != total_dots_received:
+            user.dots_given = total_dots_given
+            user.dots_received = total_dots_received
+            user.save(update_fields=['dots_given', 'dots_received'])
         
         # 2. Dots breakdown by type
         dots_given_by_type = DotsDetails.objects.filter(
