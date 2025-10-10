@@ -34,7 +34,7 @@ Internal Feedback App Team
             
             # Send email using Postmark
             response = postmark.emails.send(
-                From=settings.DEFAULT_FROM_EMAIL,
+                From=f"{settings.DEFAULT_FROM_NAME} <{settings.DEFAULT_FROM_EMAIL}>",
                 To=user_email,
                 Subject="Reset Your Password",
                 TextBody=email_body
@@ -78,7 +78,7 @@ Internal Feedback App Team
             
             # Send email using Postmark
             response = postmark.emails.send(
-                From=settings.DEFAULT_FROM_EMAIL,
+                From=f"{settings.DEFAULT_FROM_NAME} <{settings.DEFAULT_FROM_EMAIL}>",
                 To=user_email,
                 Subject="Welcome to Internal Feedback App - Your Account Details",
                 TextBody=email_body
