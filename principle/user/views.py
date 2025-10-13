@@ -1,6 +1,7 @@
 import jwt
 import structlog
 from core.permissions import IsBusinessAdmin
+from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
@@ -76,6 +77,11 @@ class ProfileView(APIView):
         ]
     )
     def patch(self, request):
+        if 'is_active' in request.data and not request.data['is_active']:
+            can_proceed, error_message = request.user.can_be_deactivated_or_deleted()
+            if not can_proceed:
+                return Response({'error': error_message}, status=status.HTTP_400_BAD_REQUEST)
+        
         serializer = UserUpdateSerializer(request.user, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
@@ -387,6 +393,9 @@ class AdminUserDetailView(APIView):
         if not user:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
         
+        can_proceed, error_message = user.can_be_deactivated_or_deleted()
+        if not can_proceed:
+            return Response({'error': error_message}, status=status.HTTP_400_BAD_REQUEST)
         
         user_email = user.email
         

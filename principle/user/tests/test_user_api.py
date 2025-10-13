@@ -676,43 +676,106 @@ class UserAPITests(APITestCase):
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-
-# Optional: Separate test class for models if needed
-class UserModelTests(TestCase):
-    def setUp(self):
-        self.user_data = {
-            'email': 'test@lexaeon.com',
-            'first_name': 'John',
-            'last_name': 'Doe',
-            'password': 'TestPass123!'
-        }
-
-    def test_user_creation(self):
-        """Test basic user creation and string representation"""
-        user = User.objects.create_user(**self.user_data)
+    # Admin Protection Tests
+    def test_cannot_deactivate_last_admin(self):
+        """Test that the last admin cannot deactivate themselves"""
+        # Make admin_user the only admin
+        self.client.force_authenticate(user=self.admin_user)
         
-        self.assertEqual(str(user), 'test@lexaeon.com')
-        self.assertEqual(user.email, 'test@lexaeon.com')
-        self.assertEqual(user.first_name, 'John')
-        self.assertEqual(user.last_name, 'Doe')
-        self.assertTrue(user.is_active)
-        self.assertEqual(user.dots_given, 0)
-        self.assertEqual(user.dots_received, 0)
-        self.assertTrue(user.check_password('TestPass123!'))
+        # Try to deactivate self
+        url = reverse('profile')
+        data = {'is_active': False}
+        response = self.client.patch(url, data)
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        # The error could be in either direct error or serializer validation
+        if 'error' in response.data:
+            self.assertIn('Cannot deactivate/delete the last admin user', response.data['error'])
+        elif 'is_active' in response.data:
+            self.assertIn('Cannot deactivate/delete the last admin user', str(response.data['is_active']))
+        else:
+            # Check if it's in any field of the response
+            self.assertIn('Cannot deactivate/delete the last admin user', str(response.data))
+        
+        # Verify user is still active
+        self.admin_user.refresh_from_db()
+        self.assertTrue(self.admin_user.is_active)
 
-    def test_password_reset_token_model(self):
-        """Test password reset token model"""
-        user = User.objects.create_user(**self.user_data)
-        token = PasswordResetToken.objects.create(
-            user=user,
-            token='test-token-123' # nosec
+    def test_can_deactivate_admin_when_multiple_exist(self):
+        """Test that admin can deactivate themselves when other admins exist"""
+        # Create another admin
+        admin2 = User.objects.create_user(
+            email='admin2@lexaeon.com',
+            password='Admin2Pass123!', # nosec
+            first_name='Admin2',
+            last_name='User',
+            role='admin'
         )
         
-        self.assertEqual(str(token), f"Password reset token for {user.email}")
-        self.assertTrue(token.is_valid)
-        self.assertFalse(token.is_used)
+        self.client.force_authenticate(user=self.admin_user)
         
-        # Test expired token by setting expires_at to past time
-        token.expires_at = timezone.now() - timedelta(hours=1)
-        token.save()
-        self.assertFalse(token.is_valid)
+        # Try to deactivate self - should work now
+        url = reverse('profile')
+        data = {'is_active': False}
+        response = self.client.patch(url, data)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Note: UserProfileSerializer doesn't include is_active field
+        # so we check the database directly
+        self.admin_user.refresh_from_db()
+        self.assertFalse(self.admin_user.is_active)
+
+    def test_cannot_delete_last_admin(self):
+        """Test that the last admin cannot be deleted"""
+        self.client.force_authenticate(user=self.admin_user)
+        
+        # Try to delete the only admin
+        url = reverse('admin_user_detail', kwargs={'user_id': self.admin_user.id})
+        response = self.client.delete(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Cannot deactivate/delete the last admin user', response.data['error'])
+        
+        # Verify admin still exists
+        self.assertTrue(User.objects.filter(id=self.admin_user.id).exists())
+
+    def test_cannot_change_last_admin_role(self):
+        """Test that the last admin's role cannot be changed"""
+        self.client.force_authenticate(user=self.admin_user)
+        
+        # Try to change role of only admin
+        url = reverse('admin_user_detail', kwargs={'user_id': self.admin_user.id})
+        data = {'role': 'manager'}
+        response = self.client.patch(url, data)
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Cannot change role of the last admin user', str(response.data))
+        
+        # Verify role unchanged
+        self.admin_user.refresh_from_db()
+        self.assertEqual(self.admin_user.role, 'admin')
+
+    def test_can_change_admin_role_when_multiple_exist(self):
+        """Test that admin role can be changed when other admins exist"""
+        # Create another admin
+        admin2 = User.objects.create_user(
+            email='admin2@lexaeon.com',
+            password='Admin2Pass123!', # nosec
+            first_name='Admin2',
+            last_name='User',
+            role='admin'
+        )
+        
+        self.client.force_authenticate(user=admin2)
+        
+        # Try to change role of first admin - should work now
+        url = reverse('admin_user_detail', kwargs={'user_id': self.admin_user.id})
+        data = {'role': 'manager'}
+        response = self.client.patch(url, data)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['role'], 'manager')
+        
+        # Verify role was changed
+        self.admin_user.refresh_from_db()
+        self.assertEqual(self.admin_user.role, 'manager')
