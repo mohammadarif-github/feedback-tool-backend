@@ -156,6 +156,30 @@ class UserUpdateSerializer(serializers.ModelSerializer):
     
     def validate_last_name(self, value):
         return clean_name_field(value, 'last_name')
+    
+    def validate(self, attrs):
+        """Validate that we don't deactivate the last admin"""
+        user = self.instance
+        
+        # Check if we're trying to deactivate an admin
+        if 'is_active' in attrs and not attrs['is_active'] and user.role == 'admin':
+            can_proceed, error_message = user.can_be_deactivated_or_deleted()
+            if not can_proceed:
+                raise serializers.ValidationError({'is_active': error_message})
+        
+        # Check if we're trying to change admin role to something else
+        if 'role' in attrs and attrs['role'] != 'admin' and user.role == 'admin':
+            other_active_admins = User.objects.filter(
+                role='admin',
+                is_active=True
+            ).exclude(id=user.id).count()
+            
+            if other_active_admins == 0:
+                raise serializers.ValidationError({
+                    'role': "Cannot change role of the last admin user. At least one admin must remain in the system."
+                })
+        
+        return attrs
 
 class UserListSerializer(serializers.ModelSerializer):
     class Meta:

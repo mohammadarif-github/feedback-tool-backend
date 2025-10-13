@@ -55,6 +55,25 @@ class User(AbstractUser):
     def is_system_user(self):
         return self.role == 'system'
     
+    def can_be_deactivated_or_deleted(self):
+        """
+        Check if this user can be safely deactivated or deleted.
+        Returns (can_proceed, error_message)
+        """
+        if self.role != 'admin':
+            return True, None
+        
+        # Count other active admin users (excluding current user)
+        other_active_admins = User.objects.filter(
+            role='admin',
+            is_active=True
+        ).exclude(id=self.id).count()
+        
+        if other_active_admins == 0:
+            return False, "Cannot deactivate/delete the last admin user. At least one admin must remain active in the system."
+        
+        return True, None
+    
     def __str__(self):
         return self.email
 
