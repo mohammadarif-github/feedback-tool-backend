@@ -73,7 +73,7 @@ class DotsCategoryWithLabelsView(APIView):
         ]
     )
     def get(self, request):
-        categories = DotsCategory.objects.prefetch_related('dotslabel_set').all()
+        categories = DotsCategory.objects.prefetch_related('dotslabel_set').all().order_by('id')
         serializer = DotsCategoryWithLabelsSerializer(categories, many=True)
         return Response(serializer.data)
     
