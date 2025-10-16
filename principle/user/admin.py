@@ -20,8 +20,8 @@ class UserAdmin(BaseUserAdmin):
     form = CustomUserChangeForm
     model = User
     
-    list_display = ('email', 'first_name', 'last_name', 'role', 'is_active', 'is_staff')
-    list_filter = ('role', 'is_active', 'is_staff', 'is_superuser')
+    list_display = ('email', 'first_name', 'last_name', 'role', 'is_active')
+    list_filter = ('role', 'is_active', 'is_superuser')
     
     fieldsets = (
         (None, {'fields': ('email', 'password')}),

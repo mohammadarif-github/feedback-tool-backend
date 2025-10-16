@@ -31,6 +31,7 @@ class DotsGiven(models.Model):
     comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    legacy_dot_id = models.CharField(max_length=255, null=True, blank=True, unique=True)
     
     def __str__(self):
         return f"{self.giver.email} → {self.receiver.email}"
@@ -55,4 +56,5 @@ class DotsDetails(models.Model):
         verbose_name_plural = "Dots Details"
         indexes = [
             models.Index(fields=['label', 'dot_type']),  # Common filtering combination
+            models.Index(fields=['dot']),  # For efficient joins with DotsGiven
         ]

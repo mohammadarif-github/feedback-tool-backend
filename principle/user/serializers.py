@@ -82,8 +82,8 @@ class LogoutSerializer(serializers.Serializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'role', 'dots_given', 'dots_received')
-        read_only_fields = ('id', 'email', 'role', 'dots_given', 'dots_received')
+        fields = ('id', 'email', 'first_name', 'last_name', 'role', 'dots_given_count', 'dots_received_count')
+        read_only_fields = ('id', 'email', 'role', 'dots_given_count', 'dots_received_count')
 
 class ChangePasswordSerializer(serializers.Serializer):
     old_password = serializers.CharField(required=True)
@@ -185,8 +185,8 @@ class UserListSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ('id', 'email', 'first_name', 'last_name', 'role', 'is_active', 
-                 'dots_given', 'dots_received', 'date_joined', 'last_login')
-        read_only_fields = ('id', 'dots_given', 'dots_received', 'date_joined', 'last_login')
+                 'dots_given_count', 'dots_received_count', 'date_joined', 'last_login')
+        read_only_fields = ('id', 'dots_given_count', 'dots_received_count', 'date_joined', 'last_login')
 
 class AdminPasswordResetSerializer(serializers.Serializer):
     new_password = serializers.CharField(
