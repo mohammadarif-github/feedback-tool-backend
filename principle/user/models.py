@@ -6,7 +6,7 @@ from django.db import models
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
-from dots.models import DotsGiven
+from dots.models import DotsDetails, DotsGiven
 
 
 # Create your models here.
@@ -74,12 +74,11 @@ class User(AbstractUser):
     
     @property
     def dots_given_count(self):
-        from dots.models import DotsDetails
+       
         return DotsDetails.objects.filter(dot__giver=self).count()
 
     @property  
     def dots_received_count(self):
-        from dots.models import DotsDetails
         return DotsDetails.objects.filter(dot__receiver=self).count()
     
     def __str__(self):
