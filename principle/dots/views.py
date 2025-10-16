@@ -25,7 +25,7 @@ from user.models import User
 # Set up logger
 logger = logging.getLogger('api.business')
 
-from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel
+from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
@@ -402,6 +402,292 @@ class DotsLabelViewSet(ViewSet):
             ])
         
         return response
+    
+    @extend_schema(
+        summary="Upload Legacy Dots CSV",
+        description="Upload and process CSV file containing legacy dots feedback data. Creates users if they don't exist. Required columns: dot_id,giver,receiver,is_active,date,dot_type,attribute,comment",
+        request=CSVUploadSerializer,
+        responses={
+            200: {
+                'type': 'object',
+                'properties': {
+                    'message': {'type': 'string'},
+                    'results': {
+                        'type': 'object',
+                        'properties': {
+                            'dots_created': {'type': 'integer'},
+                            'users_created': {'type': 'integer'},
+                            'errors': {'type': 'array', 'items': {'type': 'string'}},
+                            'skipped': {'type': 'integer'}
+                        }
+                    }
+                }
+            },
+            400: {
+                'type': 'object',
+                'properties': {
+                    'error': {'type': 'string'},
+                    'message': {'type': 'string'}
+                }
+            }
+        }
+    )
+    @action(
+        detail=False,
+        methods=['POST'],
+        parser_classes=[MultiPartParser, FormParser],
+        url_path='upload-legacy-dots-csv',
+        url_name='upload-legacy-dots-csv'
+    )
+    def upload_legacy_dots_csv(self, request):
+        serializer = CSVUploadSerializer(data=request.FILES)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        csv_file = serializer.validated_data['file']
+        
+        try:
+            df = pd.read_csv(csv_file)
+            
+            # Validate required columns
+            required_columns = ['dot_id', 'giver', 'receiver', 'is_active', 'date', 'dot_type', 'attribute', 'comment']
+            missing_columns = [col for col in required_columns if col not in df.columns]
+            if missing_columns:
+                return Response(
+                    {'error': f'Missing required columns: {missing_columns}'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            results = {
+                'dots_created': 0,
+                'users_created': 0,
+                'errors': [],
+                'skipped': 0
+            }
+            
+            # Replace NaN with None for proper handling
+            df = df.where(pd.notnull(df), None)
+            
+            # Group by dot_id to process each feedback entry
+            from collections import defaultdict
+            dots_data = defaultdict(list)
+            
+            for index, row in df.iterrows():
+                dot_id = row['dot_id']
+                # Add row number (index + 2 because pandas is 0-indexed and we have header)
+                row_data = row.to_dict()
+                row_data['_row_number'] = index + 2
+                dots_data[dot_id].append(row_data)
+            
+            with transaction.atomic():
+                for dot_id, rows in dots_data.items():
+                    try:
+                        # Check if this dot already exists
+                        if DotsGiven.objects.filter(legacy_dot_id=dot_id).exists():
+                            results['skipped'] += 1
+                            continue
+                        
+                        # Get the first row for common data
+                        first_row = rows[0]
+                        row_numbers = [str(row['_row_number']) for row in rows]
+                        row_info = f"rows {','.join(row_numbers)}"
+                        
+                        # Get or create users directly from giver/receiver columns
+                        giver = self._get_or_create_user_from_name(
+                            first_row['giver'], 
+                            str(first_row['is_active']).lower() == 'true',
+                            results
+                        )
+                        receiver = self._get_or_create_user_from_name(
+                            first_row['receiver'], 
+                            True,  # receivers are always active
+                            results
+                        )
+                        
+                        # Debug logging
+                        logger.info(f"Dot {dot_id} ({row_info}): giver='{first_row['giver']}' -> {giver.email if giver else None}, receiver='{first_row['receiver']}' -> {receiver.email if receiver else None}")
+                        
+                        if not receiver or not giver:
+                            results['errors'].append(f"Dot {dot_id} ({row_info}): Could not create/find users")
+                            results['skipped'] += 1
+                            continue
+                        
+                        # Prevent self-dots
+                        if receiver.id == giver.id:
+                            results['errors'].append(f"Dot {dot_id} ({row_info}): Self-dot detected - giver and receiver are the same user ({giver.email}). giver='{first_row['giver']}', receiver='{first_row['receiver']}'")
+                            results['skipped'] += 1
+                            continue
+                        
+                        # Parse date
+                        created_at = self._parse_legacy_date(first_row['date'])
+                        if not created_at:
+                            results['errors'].append(f"Dot {dot_id} ({row_info}): Invalid date format")
+                            results['skipped'] += 1
+                            continue
+                        
+                        # Create the main DotsGiven entry
+                        dots_given = DotsGiven(
+                            giver=giver,
+                            receiver=receiver,
+                            comment=str(first_row['comment']) if first_row['comment'] else '',
+                            legacy_dot_id=dot_id
+                        )
+                        dots_given.created_at = created_at
+                        dots_given.save()
+                        
+                        # Create DotsDetails for each attribute
+                        for row in rows:
+                            label = self._get_or_create_label(row['attribute'])
+                            dot_type = self._get_or_create_dot_type(row['dot_type'])
+                            
+                            DotsDetails.objects.create(
+                                dot=dots_given,
+                                label=label,
+                                dot_type=dot_type
+                            )
+                        
+                        results['dots_created'] += 1
+                        
+                    except Exception as e:
+                        row_info_for_error = f"rows {','.join([str(row.get('_row_number', '?')) for row in rows])}" if 'rows' in locals() else "unknown rows"
+                        results['errors'].append(f"Dot {dot_id} ({row_info_for_error}): {str(e)}")
+                        results['skipped'] += 1
+            
+            if results['errors']:
+                return Response({
+                    'message': 'Upload completed with errors',
+                    'results': results
+                }, status=status.HTTP_207_MULTI_STATUS)
+            
+            return Response({
+                'message': 'Upload successful',
+                'results': results
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({
+                'error': f'Error processing file: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _get_or_create_user_from_name(self, name, is_active, results):
+        """Get or create user from name with lexaeon.com email format"""
+        if not name or pd.isna(name):
+            return None
+            
+        name = str(name).strip()
+        if not name:
+            return None
+            
+        # Generate email with first name only
+        name_parts = name.split()
+        if not name_parts:
+            return None
+            
+        first_name = name_parts[0].lower()
+        email = f"{first_name}@lexaeon.com"
+        
+        # Try to find existing user by email first
+        try:
+            return User.objects.get(email=email)
+        except User.DoesNotExist:
+            pass
+        
+        # Try to find by first name (case insensitive) with full name match
+        try:
+            users_with_same_first_name = User.objects.filter(first_name__iexact=name_parts[0])
+            for user in users_with_same_first_name:
+                user_full_name = f"{user.first_name} {user.last_name}".strip()
+                if user_full_name.lower() == name.lower():
+                    return user
+            # No exact match found by name, continue to create new user
+        except User.DoesNotExist:
+            pass
+        
+        # Create new user with default password
+        user_data = {
+            'email': email,
+            'first_name': name_parts[0],
+            'is_active': is_active,
+            'role': 'team_member',
+            'password': 'TempPass123!'  # Default password for all imported users
+        }
+        
+        if len(name_parts) > 1:
+            user_data['last_name'] = ' '.join(name_parts[1:])
+        
+        user = User.objects.create_user(**user_data)
+        results['users_created'] += 1
+        
+        return user
+
+    def _parse_legacy_date(self, date_string):
+        """Parse date string in ISO format '2025-10-10T20:53:00' to datetime object"""
+        from datetime import datetime
+
+        from django.utils import timezone
+        
+        try:
+            if not date_string or pd.isna(date_string):
+                return timezone.now()
+            
+            date_string = str(date_string).strip()
+            
+            # Parse ISO format: '2025-10-10T20:53:00'
+            if 'T' in date_string:
+                # ISO format with time
+                dt = datetime.fromisoformat(date_string)
+            else:
+                # Fallback: try to parse as date only
+                dt = datetime.fromisoformat(date_string + 'T00:00:00')
+            
+            # Make it timezone aware
+            return timezone.make_aware(dt, timezone.get_current_timezone())
+        except (ValueError, AttributeError) as e:
+            logger.warning(f"Could not parse date '{date_string}': {e}")
+            return timezone.now()
+
+    def _get_or_create_label(self, attribute):
+        """Get or create label for the attribute"""
+        if not attribute or pd.isna(attribute):
+            attribute = "Unknown Attribute"
+        
+        attribute = str(attribute).strip()
+        
+        # Get or create Legacy category
+        category, created = DotsCategory.objects.get_or_create(
+            name='Legacy Attributes'
+        )
+        
+        # Get or create label
+        label, created = DotsLabel.objects.get_or_create(
+            category=category,
+            label=attribute
+        )
+        
+        return label
+
+    def _get_or_create_dot_type(self, dot_type):
+        """Get or create dot type"""
+        if not dot_type or pd.isna(dot_type):
+            dot_type = "thumbs_up"  # default
+        
+        dot_type = str(dot_type).strip()
+        
+        # Map variations to standard types
+        dot_type_mapping = {
+            'thumbs_up': 'thumbs_up',
+            'ok': 'ok',
+            'okay': 'ok', 
+            'loop': 'loop'
+        }
+        
+        standard_type = dot_type_mapping.get(dot_type.lower(), 'thumbs_up')
+        
+        dot_type_obj, created = DotType.objects.get_or_create(
+            type=standard_type
+        )
+        
+        return dot_type_obj
 
 class UserDotsSummaryView(APIView):
     permission_classes = [IsAuthenticated]
