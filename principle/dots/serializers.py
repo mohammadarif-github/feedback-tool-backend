@@ -352,23 +352,12 @@ class DotsGivenUpdateSerializer(serializers.ModelSerializer):
         return attrs
     
     def update(self, instance, validated_data):
-        old_details_count = instance.details.count()
-        
         details_data = validated_data.pop('details', [])
         
         instance.comment = validated_data.get('comment', instance.comment)
         instance.save()
         
         self._update_details(instance, details_data)
-        
-        actual_given_count = DotsDetails.objects.filter(dot__giver=instance.giver).count()
-        actual_received_count = DotsDetails.objects.filter(dot__receiver=instance.receiver).count()
-        
-        instance.giver.dots_given = actual_given_count
-        instance.giver.save(update_fields=['dots_given'])
-        
-        instance.receiver.dots_received = actual_received_count  
-        instance.receiver.save(update_fields=['dots_received'])
         
         return instance
         

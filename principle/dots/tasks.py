@@ -152,13 +152,6 @@ def give_accountability_dots(system_user, inactive_users, config):
                     )
                     dots_details_created += 1
                 
-                # Update counters
-                system_user.dots_given += dots_details_created
-                user.dots_received += dots_details_created
-                
-                system_user.save(update_fields=['dots_given'])
-                user.save(update_fields=['dots_received'])
-                
                 results["successful_dots"].append({
                     "user_id": user.id,
                     "user_email": user.email,

@@ -145,17 +145,7 @@ class GiveDotsView(APIView):
                 
                 # Calculate total details across all recipients
                 total_details = sum(dot.details.count() for dot in dots_list)
-                
-                # Update giver's total count once
-                request.user.dots_given += total_details
-                request.user.save()
-                
-                # Update each receiver's count
-                for dots_given in dots_list:
-                    details_count = dots_given.details.count()
-                    dots_given.receiver.dots_received += details_count
-                    dots_given.receiver.save()
-                
+            
                 response_serializer = DotsGivenMultiResponseSerializer(dots_list)
                 return Response(response_serializer.data, status=status.HTTP_201_CREATED)
             else:
@@ -434,12 +424,6 @@ class UserDotsSummaryView(APIView):
         # 1. Basic stats - Calculate from actual database records for consistency
         total_dots_given = DotsDetails.objects.filter(dot__giver=user).count()
         total_dots_received = DotsDetails.objects.filter(dot__receiver=user).count()
-        
-        # Update cached counters in database if they don't match
-        if user.dots_given != total_dots_given or user.dots_received != total_dots_received:
-            user.dots_given = total_dots_given
-            user.dots_received = total_dots_received
-            user.save(update_fields=['dots_given', 'dots_received'])
         
         # 2. Dots breakdown by type
         dots_given_by_type = DotsDetails.objects.filter(

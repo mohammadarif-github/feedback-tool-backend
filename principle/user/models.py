@@ -38,8 +38,6 @@ class User(AbstractUser):
     first_name = models.CharField(max_length=30, blank=True)
     last_name = models.CharField(max_length=30, blank=True)
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='team_member')
-    dots_given = models.IntegerField(default=0)
-    dots_received = models.IntegerField(default=0)
     
     # Google OAuth fields
     google_id = models.CharField(max_length=100, blank=True, null=True, unique=True)
@@ -73,6 +71,16 @@ class User(AbstractUser):
             return False, "Cannot deactivate/delete the last admin user. At least one admin must remain active in the system."
         
         return True, None
+    
+    @property
+    def dots_given_count(self):
+        from dots.models import DotsDetails
+        return DotsDetails.objects.filter(dot__giver=self).count()
+
+    @property  
+    def dots_received_count(self):
+        from dots.models import DotsDetails
+        return DotsDetails.objects.filter(dot__receiver=self).count()
     
     def __str__(self):
         return self.email

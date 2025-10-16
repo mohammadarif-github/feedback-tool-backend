@@ -43,8 +43,6 @@ class UserModelTest(TestCase):
         )
         
         self.assertEqual(user.role, 'team_member')
-        self.assertEqual(user.dots_given, 0)
-        self.assertEqual(user.dots_received, 0)
         self.assertFalse(user.is_google_user)
         self.assertIsNone(user.google_id)
         

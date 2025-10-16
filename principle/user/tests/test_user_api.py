@@ -140,8 +140,6 @@ class UserAPITests(APITestCase):
         self.assertEqual(response.data['first_name'], self.regular_user.first_name)
         self.assertEqual(response.data['last_name'], self.regular_user.last_name)
         self.assertEqual(response.data['role'], self.regular_user.role)
-        self.assertIn('dots_given', response.data)
-        self.assertIn('dots_received', response.data)
 
     def test_get_profile_unauthenticated(self):
         """Test GET /profile/ - unauthenticated access"""
