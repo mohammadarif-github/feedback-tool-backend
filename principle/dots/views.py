@@ -535,12 +535,6 @@ class DotsLabelViewSet(ViewSet):
                             results['skipped'] += 1
                             continue
                         
-                        # Prevent self-dots
-                        if receiver.id == giver.id:
-                            results['errors'].append(f"Dot {dot_id} ({row_info}): Self-dot detected - giver and receiver are the same user ({giver.email}). giver='{first_row['giver']}', receiver='{first_row['receiver']}'")
-                            results['skipped'] += 1
-                            continue
-                        
                         # Parse date
                         created_at = self._parse_legacy_date(first_row['date'])
                         if not created_at:
@@ -555,8 +549,10 @@ class DotsLabelViewSet(ViewSet):
                             comment=str(first_row['comment']) if first_row['comment'] else '',
                             legacy_dot_id=dot_id
                         )
-                        dots_given.created_at = created_at
                         dots_given.save()
+                        
+                        # Update the created_at field to the legacy date (bypasses auto_now_add)
+                        DotsGiven.objects.filter(id=dots_given.id).update(created_at=created_at)
                         
                         # Create DotsDetails for each attribute
                         for row in rows:
