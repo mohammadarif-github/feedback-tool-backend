@@ -103,8 +103,10 @@ class UserListView(APIView):
             id=request.user.id
         ).exclude(
             role='system'
+        ).exclude(
+            is_active=False
         ).order_by('first_name', 'last_name')
-        
+
         serializer = UserProfileSerializer(users, many=True)
         return Response(serializer.data)
 
