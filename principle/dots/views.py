@@ -468,16 +468,36 @@ class DotsLabelViewSet(ViewSet):
             # Replace NaN with None for proper handling
             df = df.where(pd.notnull(df), None)
             
-            # Group by dot_id to process each feedback entry
+            # Group by dot_id to process each feedback entry as a batch
+            # Remove duplicates caused by both "given" and "received" perspectives
             from collections import defaultdict
             dots_data = defaultdict(list)
+            processed_combinations = set()  # Track unique detail combinations
             
             for index, row in df.iterrows():
                 dot_id = row['dot_id']
+                giver = str(row['giver']).strip()
+                receiver = str(row['receiver']).strip() 
+                attribute = str(row['attribute']).strip()
+                dot_type = str(row['dot_type']).strip()
+                
+                # Create unique key to avoid processing same detail twice
+                # Include dot_type to ensure complete uniqueness
+                combination_key = (dot_id, giver, receiver, attribute, dot_type)
+                
+                # Skip if we've already processed this exact detail
+                if combination_key in processed_combinations:
+                    logger.info(f"Skipping duplicate: dot_id={dot_id}, giver={giver}, receiver={receiver}, attribute={attribute}, dot_type={dot_type}")
+                    continue
+                    
+                processed_combinations.add(combination_key)
+                
                 # Add row number (index + 2 because pandas is 0-indexed and we have header)
                 row_data = row.to_dict()
                 row_data['_row_number'] = index + 2
                 dots_data[dot_id].append(row_data)
+            
+            logger.info(f"After deduplication: processing {len(dots_data)} unique dot_ids with {sum(len(rows) for rows in dots_data.values())} total details")
             
             with transaction.atomic():
                 for dot_id, rows in dots_data.items():
@@ -486,6 +506,9 @@ class DotsLabelViewSet(ViewSet):
                         if DotsGiven.objects.filter(legacy_dot_id=dot_id).exists():
                             results['skipped'] += 1
                             continue
+                        
+                        # Debug logging
+                        logger.info(f"Processing dot_id {dot_id} with {len(rows)} detail rows")
                         
                         # Get the first row for common data
                         first_row = rows[0]
