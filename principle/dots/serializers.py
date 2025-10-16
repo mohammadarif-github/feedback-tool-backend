@@ -300,16 +300,19 @@ class DotsLabelSerializer(serializers.ModelSerializer):
         # The label has already been cleaned by validate_label
         cleaned_label = data['label']
         
-        # Check for duplicate label within same category using cleaned value
+        # Check for duplicate label across ALL categories (not just same category)
         queryset = DotsLabel.objects.filter(
-            category=data['category'], 
             label__iexact=cleaned_label
         )
         if self.instance:
             queryset = queryset.exclude(pk=self.instance.pk)
             
         if queryset.exists():
-            raise serializers.ValidationError("This label already exists in the selected category.")
+            existing_label = queryset.first()
+            raise serializers.ValidationError(
+                f"This label already exists in the '{existing_label.category.name}' category. "
+                "Labels must be unique across all categories."
+            )
         return data
 
     

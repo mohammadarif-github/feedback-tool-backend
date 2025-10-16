@@ -329,7 +329,7 @@ class AdminUserListView(APIView):
         responses={200: UserListSerializer(many=True)}
     )
     def get(self, request):
-        users = User.objects.all().order_by('-first_name')
+        users = User.objects.all().order_by('first_name', 'last_name')
         serializer = UserListSerializer(users, many=True)
         return Response(serializer.data)
 
