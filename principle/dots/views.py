@@ -328,16 +328,25 @@ class DotsLabelViewSet(ViewSet):
                             name=category_name
                         )
                         
-                        # Update or create DotsLabel based on unique category + label combination
-                        label_obj, label_created = DotsLabel.objects.get_or_create(
+                        # Check if label already exists across any category
+                        existing_label = DotsLabel.objects.filter(
+                            label__iexact=label_text
+                        ).first()
+                        
+                        if existing_label:
+                            results['errors'].append(
+                                f"Row {index + 2}: Label '{label_text}' already exists in category "
+                                f"'{existing_label.category.name}'. Labels must be unique across all categories."
+                            )
+                            results['skipped'] += 1
+                            continue
+                        
+                        # Create new label if it doesn't exist
+                        label_obj = DotsLabel.objects.create(
                             category=category,
                             label=label_text
                         )
-                        
-                        if label_created:
-                            results['created'] += 1
-                        else:
-                            results['updated'] += 1
+                        results['created'] += 1
                             
                     except Exception as e:
                         results['errors'].append(f"Row {index + 2}: {str(e)}")
@@ -672,13 +681,21 @@ class DotsLabelViewSet(ViewSet):
         
         attribute = str(attribute).strip()
         
+        # Check if label already exists across any category
+        existing_label = DotsLabel.objects.filter(
+            label__iexact=attribute
+        ).first()
+        
+        if existing_label:
+            return existing_label
+        
         # Get or create Legacy category
         category, created = DotsCategory.objects.get_or_create(
             name='Legacy Attributes'
         )
         
-        # Get or create label
-        label, created = DotsLabel.objects.get_or_create(
+        # Create new label since it doesn't exist anywhere
+        label = DotsLabel.objects.create(
             category=category,
             label=attribute
         )
