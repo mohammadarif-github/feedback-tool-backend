@@ -82,7 +82,7 @@ class LogoutSerializer(serializers.Serializer):
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'role', 'dots_given_count', 'dots_received_count')
+        fields = ('id', 'email', 'first_name', 'last_name', 'role', 'is_active', 'dots_given_count', 'dots_received_count')
         read_only_fields = ('id', 'email', 'role', 'dots_given_count', 'dots_received_count')
 
 class ChangePasswordSerializer(serializers.Serializer):
