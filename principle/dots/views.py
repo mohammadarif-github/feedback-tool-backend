@@ -498,7 +498,7 @@ class DotsLabelViewSet(ViewSet):
                 
                 # Skip if we've already processed this exact detail
                 if combination_key in processed_combinations:
-                    logger.info(f"Skipping duplicate: dot_id={dot_id}, giver={giver}, receiver={receiver}, attribute={attribute}, dot_type={dot_type}")
+                    # logger.info(f"Skipping duplicate: dot_id={dot_id}, giver={giver}, receiver={receiver}, attribute={attribute}, dot_type={dot_type}")
                     continue
                     
                 processed_combinations.add(combination_key)
@@ -677,32 +677,48 @@ class DotsLabelViewSet(ViewSet):
             return timezone.now()
 
     def _get_or_create_label(self, attribute):
-        """Get or create label for the attribute"""
+        """Get existing label for the attribute - throw error if not found"""
         if not attribute or pd.isna(attribute):
-            attribute = "Unknown Attribute"
+            raise ValueError("Attribute cannot be empty")
         
         attribute = str(attribute).strip()
         
-        # Check if label already exists across any category
-        existing_label = DotsLabel.objects.filter(
-            label__iexact=attribute
-        ).first()
+        # Normalize smart quotes to straight quotes using Unicode code points
+        normalized_attribute = attribute
         
-        if existing_label:
-            return existing_label
+        # Replace left/right smart double quotes with straight double quotes
+        normalized_attribute = normalized_attribute.replace('\u201c', '"')  # Left double quotation mark
+        normalized_attribute = normalized_attribute.replace('\u201d', '"')  # Right double quotation mark
         
-        # Get or create Legacy category
-        category, created = DotsCategory.objects.get_or_create(
-            name='Legacy Attributes'
-        )
+        # Replace left/right smart single quotes with straight single quotes
+        normalized_attribute = normalized_attribute.replace('\u2018', "'")  # Left single quotation mark
+        normalized_attribute = normalized_attribute.replace('\u2019', "'")  # Right single quotation mark
         
-        # Create new label since it doesn't exist anywhere
-        label = DotsLabel.objects.create(
-            category=category,
-            label=attribute
-        )
+        # Normalize whitespace
+        normalized_attribute = ' '.join(normalized_attribute.split())
         
-        return label
+        # Try to find label by normalizing BOTH the search term AND database labels
+        all_labels = DotsLabel.objects.all()
+        
+        for label_obj in all_labels:
+            # Normalize the database label the same way
+            normalized_db_label = label_obj.label
+            normalized_db_label = normalized_db_label.replace('\u201c', '"')
+            normalized_db_label = normalized_db_label.replace('\u201d', '"')
+            normalized_db_label = normalized_db_label.replace('\u2018', "'")
+            normalized_db_label = normalized_db_label.replace('\u2019', "'")
+            normalized_db_label = ' '.join(normalized_db_label.split())
+            
+            # Case-insensitive comparison of normalized versions
+            if normalized_db_label.lower() == normalized_attribute.lower():
+                return label_obj
+        
+        # NOT FOUND - Log error details
+        logger.error(f"❌ Label NOT FOUND")
+        logger.error(f"  Original attribute: '{attribute}'")
+        logger.error(f"  Normalized attribute: '{normalized_attribute}'")
+        
+        raise ValueError(f"Label '{normalized_attribute}' not found in any category. Please create this label first before importing data.")
 
     def _get_or_create_dot_type(self, dot_type):
         """Get or create dot type"""
