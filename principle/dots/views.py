@@ -6,7 +6,7 @@ import pandas as pd
 from core.authentication import AdminSessionAuthentication
 from core.permissions import IsAdminUser, IsBusinessAdmin
 from django.db import transaction
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Prefetch
 from django.http import HttpResponse
 from drf_spectacular.openapi import OpenApiTypes
 from drf_spectacular.utils import (OpenApiExample, OpenApiResponse,
@@ -73,7 +73,9 @@ class DotsCategoryWithLabelsView(APIView):
         ]
     )
     def get(self, request):
-        categories = DotsCategory.objects.prefetch_related('dotslabel_set').all().order_by('id')
+        categories = DotsCategory.objects.prefetch_related(
+            Prefetch('dotslabel_set', queryset=DotsLabel.objects.order_by('id'))
+        ).all().order_by('id')
         serializer = DotsCategoryWithLabelsSerializer(categories, many=True)
         return Response(serializer.data)
     
