@@ -4,6 +4,7 @@ import logging
 
 import pandas as pd
 from core.authentication import AdminSessionAuthentication
+from core.pagination import StandardResultsSetPagination
 from core.permissions import IsAdminUser, IsBusinessAdmin
 from django.db import models, transaction
 from django.db.models import Count, Max, Prefetch
@@ -821,7 +822,7 @@ class UserDotsSummaryView(APIView):
             'dot__receiver'
         ).values(
             'dot__receiver__id', 'dot__receiver__email', 'dot__receiver__first_name',
-            'dot__receiver__last_name'
+            'dot__receiver__last_name', 'dot__receiver__is_active'
         ).annotate(
             total_dots=Count('id'),
             thumbs_up_count=Count('id', filter=models.Q(dot_type__type='thumbs_up')),
@@ -835,6 +836,7 @@ class UserDotsSummaryView(APIView):
             top_receivers.append({
                 'id': receiver['dot__receiver__id'],
                 'email': receiver['dot__receiver__email'],
+                'is_active': receiver['dot__receiver__is_active'],
                 'first_name': receiver['dot__receiver__first_name'],
                 'last_name': receiver['dot__receiver__last_name'],
                 'thumbs_up_count': receiver['thumbs_up_count'],
@@ -939,6 +941,12 @@ class UserDotsReceivedDetailsView(APIView):
         ).select_related('giver', 'receiver').prefetch_related(
             'details__label__category', 'details__dot_type'
         ).order_by('-created_at')
+        
+        paginator = StandardResultsSetPagination()
+        paginated_dots = paginator.paginate_queryset(dots_received, request)
+        if paginated_dots is not None:
+            serializer = DotsTransactionDetailSerializer(paginated_dots, many=True)
+            return paginator.get_paginated_response(serializer.data)
         
         serializer = DotsTransactionDetailSerializer(dots_received, many=True)
         return Response(serializer.data)
