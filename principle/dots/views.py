@@ -835,6 +835,7 @@ class UserDotsSummaryView(APIView):
             top_receivers.append({
                 'id': receiver['dot__receiver__id'],
                 'email': receiver['dot__receiver__email'],
+                'is_active': receiver['dot__receiver__is_active'],
                 'first_name': receiver['dot__receiver__first_name'],
                 'last_name': receiver['dot__receiver__last_name'],
                 'thumbs_up_count': receiver['thumbs_up_count'],
