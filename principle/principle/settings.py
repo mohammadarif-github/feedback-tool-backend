@@ -33,6 +33,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get('SECRET_KEY', 'changeme')
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY environment variable must be set")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = bool(int(os.environ.get('DEBUG', 1)))
@@ -149,7 +151,7 @@ SESSION_COOKIE_AGE = 3600           # Session expires after 1 hour of inactivity
 SESSION_SAVE_EVERY_REQUEST = True
 
 CSRF_COOKIE_HTTPONLY = True         # Prevents JavaScript access to CSRF tokens
-CSRF_COOKIE_SAMESITE = None        # Same-site policy for CSRF cookies
+CSRF_COOKIE_SAMESITE = 'Lax'        # Same-site policy for CSRF cookies
 CSRF_COOKIE_AGE = 3600              # CSRF token expires after 1 hour
 CSRF_USE_SESSIONS = False           # Use cookies for CSRF tokens (better for APIs)
 CSRF_COOKIE_NAME = 'csrftoken'      # Standard CSRF cookie name
@@ -270,6 +272,12 @@ CACHES = {
         'KEY_PREFIX': 'principle',
         'VERSION': 1,
     }
+}
+
+REDIS_CONFIG = {
+    'MAXMEMORY_POLICY': os.environ.get('REDIS_MAXMEMORY_POLICY', 'allkeys-lru'),
+    'SAVE_ENABLED': os.environ.get('REDIS_SAVE_ENABLED', 'True').lower() == 'true',
+    'AOF_ENABLED': os.environ.get('REDIS_AOF_ENABLED', 'True').lower() == 'true',
 }
 
 # Use Redis for sessions

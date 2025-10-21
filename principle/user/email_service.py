@@ -55,7 +55,7 @@ class WelcomeEmailService:
             # Initialize Postmark client
             postmark = PostmarkClient(server_token=settings.POSTMARK_API_KEY)
             
-            login_url = f'https://internal-feedback-tool-fe.vercel.app/'
+            login_url = f'{settings.FRONTEND_URL}'
             
             email_body = f"""
 Hello {user_first_name},
