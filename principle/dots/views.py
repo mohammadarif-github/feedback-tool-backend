@@ -1004,6 +1004,15 @@ class DotsCategoryCreateView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        # Check for duplicate category name error
+        if 'name' in serializer.errors:
+            for error in serializer.errors['name']:
+                if 'already exists' in str(error):
+                    return Response({
+                        'error': 'A category with this name already exists.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -1050,6 +1059,15 @@ class DotsCategoryDetailView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
+        
+        # Check for duplicate category name error
+        if 'name' in serializer.errors:
+            for error in serializer.errors['name']:
+                if 'already exists' in str(error):
+                    return Response({
+                        'error': 'A category with this name already exists.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     @extend_schema(
@@ -1111,6 +1129,15 @@ class DotsLabelCreateView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
+        
+        # Check for duplicate label error
+        if 'non_field_errors' in serializer.errors:
+            for error in serializer.errors['non_field_errors']:
+                if 'already exists' in str(error):
+                    return Response({
+                        'error': str(error)
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -1159,6 +1186,15 @@ class DotsLabelDetailView(APIView):
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data)
+        
+        # Check for duplicate label error
+        if 'non_field_errors' in serializer.errors:
+            for error in serializer.errors['non_field_errors']:
+                if 'already exists' in str(error):
+                    return Response({
+                        'error': str(error)
+                    }, status=status.HTTP_400_BAD_REQUEST)
+        
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     @extend_schema(

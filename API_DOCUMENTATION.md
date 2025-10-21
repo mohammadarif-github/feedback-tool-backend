@@ -1024,6 +1024,13 @@ Error (400):
 }
 ```
 
+Error (400) - Duplicate Name:
+```json
+{
+  "error": "A category with this name already exists."
+}
+```
+
 ### 26. Update Dots Category (Admin) 🔒👑
 ```
 PATCH /api/dots/admin/categories/{category_id}/
@@ -1095,6 +1102,13 @@ Error (400):
 {
   "category": ["This field is required"],
   "label": ["This field is required"]
+}
+```
+
+Error (400) - Duplicate Label:
+```json
+{
+  "error": "This label already exists in the 'Performance' category. Labels must be unique across all categories."
 }
 ```
 

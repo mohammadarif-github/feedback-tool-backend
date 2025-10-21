@@ -377,7 +377,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'receiver_id', 'receiver_name', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_received_details_user_not_found(self):
@@ -408,7 +408,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'receiver_id', 'receiver_name', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_given_details_user_not_found(self):
@@ -449,6 +449,7 @@ class DotsAPITests(APITestCase):
         response = self.client.post(url, data, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data['error'], 'A category with this name already exists.')
 
     def test_admin_create_category_forbidden(self):
         """Test POST /admin/categories/ - non-admin forbidden"""
@@ -523,6 +524,19 @@ class DotsAPITests(APITestCase):
         response = self.client.post(url, data, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_admin_create_label_duplicate_name(self):
+        """Test POST /admin/labels/ - duplicate label name"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-labels-create')
+        data = {
+            'category': self.teamwork_category.id,
+            'label': 'Great work'  # Already exists in performance category
+        }
+        response = self.client.post(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('already exists', response.data['error'])
 
     def test_admin_create_label_forbidden(self):
         """Test POST /admin/labels/ - non-admin forbidden"""
