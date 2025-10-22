@@ -25,6 +25,7 @@ from user.models import User
 
 # Set up logger
 logger = logging.getLogger('api.business')
+performance_logger = logging.getLogger('api.performance')
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
@@ -756,10 +757,14 @@ class UserDotsSummaryView(APIView):
         }
     )
     def get(self, request, user_id):
+        requesting_user = request.user.email
+        performance_logger.info(f"UserDotsSummaryView requested by {requesting_user} for user_id {user_id}")
+        
         # Get the target user
         try:
             user = User.objects.get(id=user_id, is_active=True)
         except User.DoesNotExist:
+            performance_logger.warning(f"UserDotsSummaryView: User {user_id} not found (requested by {requesting_user})")
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
         
         # 1. Basic stats with single query
@@ -988,6 +993,10 @@ class UserDotsReceivedDetailsPaginatedView(APIView):
         }
     )
     def get(self, request, user_id):
+        page = request.GET.get('page', 1)
+        page_size = request.GET.get('page_size', 20)
+        performance_logger.info(f"Paginated dots received requested by {request.user.email} for user_id {user_id} (page={page}, size={page_size})")
+        
         try:
             user = User.objects.get(id=user_id, is_active=True)
         except User.DoesNotExist:

@@ -38,6 +38,8 @@ from .serializers import (AdminPasswordResetSerializer,
                           UserUpdateSerializer)
 
 logger = structlog.get_logger("api.business")
+security_logger = structlog.get_logger("api.security")
+audit_logger = structlog.get_logger("api.audit")
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
@@ -62,6 +64,7 @@ class ProfileView(APIView):
         responses={200: UserProfileSerializer}
     )
     def get(self, request):
+        logger.info(f"Profile accessed by user {request.user.email}")
         serializer = UserProfileSerializer(request.user)
         return Response(serializer.data)
     
@@ -84,8 +87,13 @@ class ProfileView(APIView):
         
         serializer = UserUpdateSerializer(request.user, data=request.data, partial=True)
         if serializer.is_valid():
+            old_data = f"{request.user.first_name} {request.user.last_name}"
             serializer.save()
+            new_data = f"{request.user.first_name} {request.user.last_name}"
+            audit_logger.info(f"Profile updated by {request.user.email}: '{old_data}' -> '{new_data}'")
             return Response(UserProfileSerializer(request.user).data)  # Return full profile
+        
+        logger.warning(f"Profile update failed for {request.user.email} - validation errors: {serializer.errors}")
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class UserListView(APIView):
@@ -152,6 +160,9 @@ class ChangePasswordView(APIView):
         ]
     )
     def post(self, request):
+        user_email = request.user.email
+        security_logger.info(f"Password change attempt for user {user_email}")
+        
         serializer = ChangePasswordSerializer(
             data=request.data, 
             context={'user': request.user}  # Pass user for validation
@@ -159,13 +170,17 @@ class ChangePasswordView(APIView):
         if serializer.is_valid():
             # Only business logic validation here
             if not request.user.check_password(serializer.validated_data['old_password']):
+                security_logger.warning(f"Password change failed for {user_email} - invalid old password")
                 return Response({'error': 'Invalid old password'}, 
                             status=status.HTTP_400_BAD_REQUEST)
             
             # No more validation needed - serializer handled it
             request.user.set_password(serializer.validated_data['new_password'])
             request.user.save()
+            security_logger.info(f"Password changed successfully for user {user_email}")
             return Response({'message': 'Password changed successfully'})
+        
+        security_logger.warning(f"Password change failed for {user_email} - validation errors: {serializer.errors}")
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class LogoutView(APIView):
@@ -285,6 +300,9 @@ class AdminUserCreateView(APIView):
         ]
     )
     def post(self, request):
+        admin_email = request.user.email
+        audit_logger.info(f"Admin user creation initiated by {admin_email}")
+        
         serializer = UserCreateSerializer(data=request.data)
         if serializer.is_valid():
             # Capture the plain text password before it gets hashed
@@ -295,6 +313,7 @@ class AdminUserCreateView(APIView):
             
             # Create the user
             user = serializer.save()
+            audit_logger.info(f"New user created by admin {admin_email}: {user_email} (ID: {user.id})")
             
             # Send welcome email with credentials
             try:
@@ -318,6 +337,8 @@ class AdminUserCreateView(APIView):
                 UserListSerializer(user).data, 
                 status=status.HTTP_201_CREATED
             )
+        
+        audit_logger.warning(f"Admin user creation failed by {admin_email} - validation errors: {serializer.errors}")
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class AdminUserListView(APIView):
@@ -502,9 +523,11 @@ class ForgotPasswordView(APIView):
         serializer = ForgotPasswordSerializer(data=request.data)
         
         if not serializer.is_valid():
+            security_logger.warning(f"Password reset request failed - validation errors: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
         email = serializer.validated_data['email']
+        security_logger.info(f"Password reset requested for email: {email}")
         
         try:
             user = User.objects.get(email=email)
@@ -517,7 +540,7 @@ class ForgotPasswordView(APIView):
             
             # Create new token
             reset_token = PasswordResetToken.objects.create(user=user)
-            
+            security_logger.info(f"Password reset token created for user {email}")
             
             email_sent = PasswordResetEmailService.send_reset_email(
                 email, 
@@ -525,11 +548,13 @@ class ForgotPasswordView(APIView):
             )
             
             if email_sent:
+                security_logger.info(f"Password reset email sent successfully to {email}")
                 return Response(
                     {'message': 'Password reset email sent'}, 
                     status=status.HTTP_200_OK
                 )
             else:
+                security_logger.error(f"Failed to send password reset email to {email}")
                 return Response(
                     {'error': 'Failed to send email'}, 
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR
@@ -537,6 +562,7 @@ class ForgotPasswordView(APIView):
                 
         except User.DoesNotExist:
             # Don't reveal if email exists or not (security)
+            security_logger.warning(f"Password reset requested for non-existent email: {email}")
             return Response(
                 {'message': 'Password reset email sent'}, 
                 status=status.HTTP_200_OK
@@ -603,6 +629,7 @@ class ResetPasswordView(APIView):
         serializer = ResetPasswordSerializer(data=request.data)
         
         if not serializer.is_valid():
+            security_logger.warning(f"Password reset failed - validation errors: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         
         # Get validated data
@@ -610,11 +637,14 @@ class ResetPasswordView(APIView):
         email = serializer.validated_data['email']
         new_password = serializer.validated_data['new_password']
         
+        security_logger.info(f"Password reset attempt with token for email: {email}")
+        
         try:
             user = User.objects.get(email=email)
             reset_token = PasswordResetToken.objects.get(token=token, user=user)
             
             if not reset_token.is_valid:
+                security_logger.warning(f"Password reset failed for {email} - expired or invalid token")
                 return Response(
                     {'error': 'Token is expired or invalid'}, 
                     status=status.HTTP_400_BAD_REQUEST
@@ -628,12 +658,14 @@ class ResetPasswordView(APIView):
             reset_token.is_used = True
             reset_token.save()
             
+            security_logger.info(f"Password reset completed successfully for user {email}")
             return Response(
                 {'message': 'Password reset successfully'}, 
                 status=status.HTTP_200_OK
             )
             
         except (User.DoesNotExist, PasswordResetToken.DoesNotExist):
+            security_logger.warning(f"Password reset failed for {email} - invalid token or email")
             return Response(
                 {'error': 'Invalid token or email'}, 
                 status=status.HTTP_400_BAD_REQUEST
