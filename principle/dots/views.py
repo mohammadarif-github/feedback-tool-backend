@@ -4,13 +4,14 @@ import logging
 
 import pandas as pd
 from core.authentication import AdminSessionAuthentication
+from core.pagination import StandardResultsSetPagination
 from core.permissions import IsAdminUser, IsBusinessAdmin
 from django.db import models, transaction
 from django.db.models import Count, Max, Prefetch
 from django.http import HttpResponse
 from drf_spectacular.openapi import OpenApiTypes
-from drf_spectacular.utils import (OpenApiExample, OpenApiResponse,
-                                   extend_schema)
+from drf_spectacular.utils import (OpenApiExample, OpenApiParameter,
+                                   OpenApiResponse, extend_schema)
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -943,6 +944,70 @@ class UserDotsReceivedDetailsView(APIView):
         
         serializer = DotsTransactionDetailSerializer(dots_received, many=True)
         return Response(serializer.data)
+    
+class UserDotsReceivedDetailsPaginatedView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get paginated dots received transaction details",
+        description="Returns paginated list of dots received by the user with navigation links",
+        parameters=[
+            OpenApiParameter(
+                name='page',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Page number (default: 1)',
+                required=False
+            ),
+            OpenApiParameter(
+                name='page_size',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Number of items per page (default: 20, max: 100)',
+                required=False
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Paginated dots received data",
+                examples=[
+                    OpenApiExample(
+                        'Paginated Response',
+                        value={
+                            "count": 127,
+                            "next": "http://localhost:8000/api/dots/users/5/received/paginated/?page=2",
+                            "previous": None,
+                            "total_pages": 7,
+                            "current_page": 1,
+                            "page_size": 20,
+                            "results": ["... dots data ..."]
+                        }
+                    )
+                ]
+            )
+        }
+    )
+    def get(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get all dots received
+        dots_received = DotsGiven.objects.filter(
+            receiver=user
+        ).select_related('giver', 'receiver').prefetch_related(
+            'details__label__category', 'details__dot_type'
+        ).order_by('-created_at')
+        
+        paginator = StandardResultsSetPagination()
+        paginated_dots = paginator.paginate_queryset(dots_received, request)
+        if paginated_dots is not None:
+            serializer = DotsTransactionDetailSerializer(paginated_dots, many=True)
+            return paginator.get_paginated_response(serializer.data)
+        
+        serializer = DotsTransactionDetailSerializer(dots_received, many=True)
+        return Response(serializer.data)
 
 class UserDotsGivenDetailsView(APIView):
     permission_classes = [IsAuthenticated]
@@ -964,6 +1029,70 @@ class UserDotsGivenDetailsView(APIView):
         ).select_related('giver', 'receiver').prefetch_related(
             'details__label__category', 'details__dot_type'
         ).order_by('-created_at')
+        
+        serializer = DotsTransactionDetailSerializer(dots_given, many=True)
+        return Response(serializer.data)
+
+class UserDotsGivenDetailsPaginatedView(APIView):
+    permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Get paginated dots given transaction details", 
+        description="Returns paginated list of dots given by the user with navigation links",
+        parameters=[
+            OpenApiParameter(
+                name='page',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Page number (default: 1)',
+                required=False
+            ),
+            OpenApiParameter(
+                name='page_size',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Number of items per page (default: 20, max: 100)',
+                required=False
+            )
+        ],
+        responses={
+            200: OpenApiResponse(
+                description="Paginated dots given data",
+                examples=[
+                    OpenApiExample(
+                        'Paginated Response',
+                        value={
+                            "count": 82,
+                            "next": "http://localhost:8000/api/dots/users/5/given/paginated/?page=2",
+                            "previous": None,
+                            "total_pages": 5,
+                            "current_page": 1,
+                            "page_size": 20,
+                            "results": ["... dots data ..."]
+                        }
+                    )
+                ]
+            )
+        }
+    )
+    def get(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get all dots given
+        dots_given = DotsGiven.objects.filter(
+            giver=user
+        ).select_related('giver', 'receiver').prefetch_related(
+            'details__label__category', 'details__dot_type'
+        ).order_by('-created_at')
+        
+        paginator = StandardResultsSetPagination()
+        page = paginator.paginate_queryset(dots_given, request)
+        if page is not None:
+            serializer = DotsTransactionDetailSerializer(page, many=True)
+            return paginator.get_paginated_response(serializer.data)
         
         serializer = DotsTransactionDetailSerializer(dots_given, many=True)
         return Response(serializer.data)
