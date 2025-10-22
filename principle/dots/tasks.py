@@ -71,7 +71,7 @@ def find_inactive_dot_givers(business_days=4):
         # Find users who haven't given dots since cutoff_date
         inactive_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager']  # Exclude system users
+            role__in=['team_member', 'manager', 'admin']  # Exclude system users
         ).exclude(
             last_dots_given__gte=cutoff_date  # Exclude users who gave dots recently
         ).exclude(
