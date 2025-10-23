@@ -2,7 +2,7 @@ import logging
 
 from rest_framework import serializers
 from user.models import User
-from user.serializers import clean_name_field
+from user.serializers import clean_label_field, clean_name_field
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 
@@ -277,7 +277,7 @@ class DotsCategorySerializer(serializers.ModelSerializer):
     
     def validate_name(self, value):
         # Apply injection protection and cleaning
-        cleaned_value = clean_name_field(value, 'category name')
+        cleaned_value = clean_label_field(value, 'category name')
         
         # Check for duplicates using cleaned value
         queryset = DotsCategory.objects.filter(name__iexact=cleaned_value)
@@ -296,7 +296,7 @@ class DotsLabelSerializer(serializers.ModelSerializer):
     
     def validate_label(self, value):
         # Apply injection protection and cleaning to label text
-        return clean_name_field(value, 'label')
+        return clean_label_field(value, 'label')
         
     def validate(self, data):
         # The label has already been cleaned by validate_label
