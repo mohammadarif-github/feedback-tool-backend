@@ -28,12 +28,12 @@ logger = logging.getLogger('api.business')
 performance_logger = logging.getLogger('api.performance')
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
-from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
+from .serializers import (CSVUploadSerializer, DotQualityUpdateSerializer,
+                          DotsCategorySerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
                           DotsGivenMultiResponseSerializer,
                           DotsGivenResponseSerializer,
-                          DotsGivenUpdateResponseSerializer,
                           DotsGivenUpdateSerializer, DotsLabelSerializer,
                           DotsSummaryResponseSerializer,
                           DotsTransactionDetailSerializer)
@@ -243,6 +243,42 @@ class DotsGivenUpdateAPIView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+class DotsQualityUpdateAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+
+    @extend_schema(
+    summary="Update dot quality (Admin only)",
+    description="Update the quality rating of a specific dot. Only admin users can perform this action.",
+    request=DotQualityUpdateSerializer,
+    responses={
+        200: OpenApiResponse(description="Dot quality updated successfully"),
+        400: OpenApiResponse(description="Validation errors"),
+        403: OpenApiResponse(description="Admin access required"),
+        404: OpenApiResponse(description="DotsGiven not found")
+        }
+    )
+    def put(self, request, pk):
+        try:
+            dots_given = DotsGiven.objects.get(id=pk)
+        except DotsGiven.DoesNotExist:
+            return Response({"error": "DotsGiven not found"}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = DotQualityUpdateSerializer(data=request.data)
+        if serializer.is_valid():
+            # Update the dot quality
+            dots_given.dot_quality = serializer.validated_data['dot_quality']
+            dots_given.save()
+            
+            # Log admin action
+            logger.info(f"Admin {request.user.email} updated dot quality for DotsGiven {pk} to {dots_given.dot_quality}")
+            
+            return Response({
+                "message": "Dot quality updated successfully",
+                "dot_given_id": dots_given.id,
+                "dot_quality": dots_given.dot_quality
+            }, status=status.HTTP_200_OK)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class DotsLabelViewSet(ViewSet):
     authentication_classes = [AdminSessionAuthentication]

@@ -4,7 +4,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (DotsCategoryCreateView, DotsCategoryDetailView,
                     DotsCategoryWithLabelsView, DotsGivenUpdateAPIView,
                     DotsLabelCreateView, DotsLabelDetailView, DotsLabelViewSet,
-                    GiveDotsView, UserDotsGivenDetailsPaginatedView,
+                    DotsQualityUpdateAPIView, GiveDotsView,
+                    UserDotsGivenDetailsPaginatedView,
                     UserDotsGivenDetailsView,
                     UserDotsReceivedDetailsPaginatedView,
                     UserDotsReceivedDetailsView, UserDotsSummaryView)
@@ -17,6 +18,7 @@ urlpatterns = [
     path('categories-with-labels/', DotsCategoryWithLabelsView.as_view(), name='categories-with-labels'),
     path('give-dots/', GiveDotsView.as_view(), name='give-dots'),
     path('dots/<int:pk>/edit/', DotsGivenUpdateAPIView.as_view(), name='dots-edit'),
+    path('dots/<int:pk>/update-quality/', DotsQualityUpdateAPIView.as_view(), name='dots-update-quality'),
     
     
     path('users/<int:user_id>/summary/', UserDotsSummaryView.as_view(), name='user-dots-summary'),

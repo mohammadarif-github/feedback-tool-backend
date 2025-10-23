@@ -342,6 +342,9 @@ class DotsDetailsUpdateSerializer(serializers.Serializer):
         attrs['_dot_type_obj'] = DotType.objects.get(type=attrs['dot_type_name'])
         return attrs
 
+class DotQualityUpdateSerializer(serializers.Serializer):
+    dot_quality = serializers.ChoiceField(choices=[('bad', 'Bad'), ('excellent', 'Excellent')])
+
 class DotsGivenUpdateSerializer(serializers.ModelSerializer):
     details = DotsDetailsUpdateSerializer(many=True)
     
