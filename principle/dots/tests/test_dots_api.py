@@ -395,6 +395,67 @@ class DotsAPITests(APITestCase):
         
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
+    # User Dots Received Paginated Details API Tests
+    def test_user_dots_received_paginated_success(self):
+        """Test GET /users/<id>/received/paginated/ - successful retrieval with pagination"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-received-paginated', kwargs={'user_id': self.receiver_user.id})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Check pagination structure (standard DRF pagination)
+        expected_fields = {'count', 'next', 'previous', 'results'}
+        self.assertEqual(set(response.data.keys()), expected_fields)
+        
+        # Check pagination fields
+        self.assertIsInstance(response.data['count'], int)
+        self.assertIsInstance(response.data['results'], list)
+        # next and previous can be None
+        
+        # Check dots data structure if any exist
+        if response.data['results']:
+            dot = response.data['results'][0]
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            self.assertEqual(set(dot.keys()), expected_fields)
+
+    def test_user_dots_received_paginated_with_page_params(self):
+        """Test GET /users/<id>/received/paginated/ with page and page_size parameters"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-received-paginated', kwargs={'user_id': self.receiver_user.id})
+        response = self.client.get(url, {'page': 1, 'page_size': 10})
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Check that we get a valid paginated response
+        self.assertIn('count', response.data)
+        self.assertIn('results', response.data)
+        # The page_size parameter should limit results (though it may not be in response)
+        self.assertLessEqual(len(response.data['results']), 10)
+
+    def test_user_dots_received_paginated_invalid_page(self):
+        """Test GET /users/<id>/received/paginated/ with invalid page number"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-received-paginated', kwargs={'user_id': self.receiver_user.id})
+        response = self.client.get(url, {'page': 9999})
+        
+        # Should return 404 for invalid page number
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_dots_received_paginated_user_not_found(self):
+        """Test GET /users/<id>/received/paginated/ - user not found"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-received-paginated', kwargs={'user_id': 99999})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_dots_received_paginated_unauthenticated(self):
+        """Test GET /users/<id>/received/paginated/ - unauthenticated access"""
+        url = reverse('user-dots-received-paginated', kwargs={'user_id': self.receiver_user.id})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
     # User Dots Given Details API Tests
     def test_user_dots_given_details_success(self):
         """Test GET /users/<id>/given/ - successful retrieval"""
@@ -422,6 +483,88 @@ class DotsAPITests(APITestCase):
     def test_user_dots_given_details_unauthenticated(self):
         """Test GET /users/<id>/given/ - unauthenticated access"""
         url = reverse('user-dots-given', kwargs={'user_id': self.regular_user.id})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    # User Dots Given Paginated Details API Tests
+    def test_user_dots_given_paginated_success(self):
+        """Test GET /users/<id>/given/paginated/ - successful retrieval with pagination"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': self.regular_user.id})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Check pagination structure (standard DRF pagination)
+        expected_fields = {'count', 'next', 'previous', 'results'}
+        self.assertEqual(set(response.data.keys()), expected_fields)
+        
+        # Check pagination fields
+        self.assertIsInstance(response.data['count'], int)
+        self.assertIsInstance(response.data['results'], list)
+        # next and previous can be None
+        
+        # Should have at least the setup dot
+        self.assertGreaterEqual(response.data['count'], 1)
+        
+        # Check dots data structure if any exist
+        if response.data['results']:
+            dot = response.data['results'][0]
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            self.assertEqual(set(dot.keys()), expected_fields)
+
+    def test_user_dots_given_paginated_with_page_params(self):
+        """Test GET /users/<id>/given/paginated/ with page and page_size parameters"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': self.regular_user.id})
+        response = self.client.get(url, {'page': 1, 'page_size': 5})
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Check that we get a valid paginated response
+        self.assertIn('count', response.data)
+        self.assertIn('results', response.data)
+        # The page_size parameter should limit results (though it may not be in response)
+        self.assertLessEqual(len(response.data['results']), 5)
+
+    def test_user_dots_given_paginated_invalid_page(self):
+        """Test GET /users/<id>/given/paginated/ with invalid page number"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': self.regular_user.id})
+        response = self.client.get(url, {'page': 9999})
+        
+        # Should return 404 for invalid page number
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_dots_given_paginated_max_page_size(self):
+        """Test GET /users/<id>/given/paginated/ with page_size exceeding maximum"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': self.regular_user.id})
+        response = self.client.get(url, {'page_size': 150})  # Assuming max is 100
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # Check that we get a valid paginated response
+        self.assertIn('count', response.data)
+        self.assertIn('results', response.data)
+        # The page_size should be capped at maximum allowed (check by result count)
+        # If there are more than 100 total items, results should be limited to 100
+        if response.data['count'] > 100:
+            self.assertLessEqual(len(response.data['results']), 100)
+        else:
+            # If total count is less than 100, all results should be returned
+            self.assertEqual(len(response.data['results']), response.data['count'])
+
+    def test_user_dots_given_paginated_user_not_found(self):
+        """Test GET /users/<id>/given/paginated/ - user not found"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': 99999})
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_user_dots_given_paginated_unauthenticated(self):
+        """Test GET /users/<id>/given/paginated/ - unauthenticated access"""
+        url = reverse('user-dots-given-paginated', kwargs={'user_id': self.regular_user.id})
         response = self.client.get(url)
         
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)

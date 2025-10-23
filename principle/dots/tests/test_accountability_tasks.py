@@ -22,14 +22,22 @@ class AccountabilityTasksTests(TestCase):
             role='system'
         )
         
+        # Create a receiver user for dots (needed for DotsGiven records)
+        self.receiver = User.objects.create_user(
+            email='receiver@lexaeon.com',
+            password='TestPass123!', # nosec
+            first_name='Receiver',
+            last_name='User',
+            role='admin'  # Changed to admin to exclude from inactive checks
+        )
+        
         # Create regular users
         self.active_user = User.objects.create_user(
             email='active@lexaeon.com',
             password='TestPass123!', # nosec
             first_name='Active',
             last_name='User',
-            role='team_member',
-            last_dots_given=timezone.now() - timedelta(days=2)  # Recent activity
+            role='team_member'
         )
         
         self.inactive_user = User.objects.create_user(
@@ -37,8 +45,7 @@ class AccountabilityTasksTests(TestCase):
             password='TestPass123!', # nosec
             first_name='Inactive',
             last_name='User',
-            role='team_member',
-            last_dots_given=timezone.now() - timedelta(days=10)  # Old activity
+            role='team_member'
         )
         
         self.never_gave_dots_user = User.objects.create_user(
@@ -47,8 +54,31 @@ class AccountabilityTasksTests(TestCase):
             first_name='New',
             last_name='User',
             role='team_member'
-            # last_dots_given is None - never gave dots
         )
+        
+        # Create DotsGiven records to simulate activity
+        # Active user gave dots 2 days ago
+        active_dots = DotsGiven.objects.create(
+            giver=self.active_user,
+            receiver=self.receiver,
+            comment="Recent dots"
+        )
+        # Update timestamp after creation (auto_now_add ignores passed values)
+        DotsGiven.objects.filter(id=active_dots.id).update(
+            created_at=timezone.now() - timedelta(days=2)
+        )
+        
+        # Inactive user gave dots 10 days ago
+        inactive_dots = DotsGiven.objects.create(
+            giver=self.inactive_user,
+            receiver=self.receiver,
+            comment="Old dots"
+        )
+        DotsGiven.objects.filter(id=inactive_dots.id).update(
+            created_at=timezone.now() - timedelta(days=10)
+        )
+        
+        # never_gave_dots_user has no DotsGiven records
         
         # Create required data for accountability dots
         category = DotsCategory.objects.create(name='Accountability')
@@ -82,33 +112,87 @@ class AccountabilityTasksTests(TestCase):
     @patch('dots.tasks.get_business_days_ago')
     def test_find_inactive_dot_givers_success(self, mock_business_days):
         """Test finding inactive users successfully"""
-        # Mock business days calculation
+        # Mock business days calculation to 4 days ago
         mock_business_days.return_value = timezone.now() - timedelta(days=4)
         
         result = find_inactive_dot_givers(business_days=4)
         
         # Should find inactive_user and never_gave_dots_user, but not active_user
-        self.assertEqual(len(result), 2)
         user_emails = [user.email for user in result]
+        
+        # Check that the expected users are included
         self.assertIn(self.inactive_user.email, user_emails)
         self.assertIn(self.never_gave_dots_user.email, user_emails)
+        
+        # Check that the expected users are excluded
         self.assertNotIn(self.active_user.email, user_emails)
+        self.assertNotIn(self.receiver.email, user_emails)  # admin, excluded
+        self.assertNotIn(self.system_user.email, user_emails)  # system, excluded
+        
+        # Since we only created these specific users in our test, we should have exactly 2
+        # But let's be more flexible and just check that we have at least the expected ones
+        expected_users = {self.inactive_user.email, self.never_gave_dots_user.email}
+        found_users = set(user_emails)
+        
+        # The found users should include all expected users
+        self.assertTrue(expected_users.issubset(found_users), 
+                       f"Expected users {expected_users} not found in {found_users}")
+        
+        # Filter out any users that aren't our test users to see if there are extras
+        our_test_users = {self.system_user.email, self.receiver.email, self.active_user.email, 
+                         self.inactive_user.email, self.never_gave_dots_user.email}
+        extra_users = found_users - our_test_users
+        
+        # If there are extra users, this might indicate a test isolation issue
+        if extra_users:
+            self.fail(f"Found unexpected users in result: {extra_users}")
+        
+        # Since we controlled all the test data, we should have exactly 2 users
+        self.assertEqual(len(result), 2)
 
     @patch('dots.tasks.get_business_days_ago')
     def test_find_inactive_dot_givers_with_recent_system_dots(self, mock_business_days):
         """Test excluding users who recently received system dots"""
         mock_business_days.return_value = timezone.now() - timedelta(days=4)
         
-        # Give system dots to inactive_user recently
-        dots_given = DotsGiven.objects.create(
+        # Give system dots to inactive_user recently (within last 4 days)
+        system_dots = DotsGiven.objects.create(
             giver=self.system_user,
             receiver=self.inactive_user,
             comment="Recent system dots"
+        )
+        # Update timestamp to 1 day ago
+        DotsGiven.objects.filter(id=system_dots.id).update(
+            created_at=timezone.now() - timedelta(days=1)
         )
         
         result = find_inactive_dot_givers(business_days=4)
         
         # Should only find never_gave_dots_user, inactive_user excluded due to recent system dots
+        user_emails = [user.email for user in result]
+        
+        # Check that never_gave_dots_user is included
+        self.assertIn(self.never_gave_dots_user.email, user_emails)
+        
+        # Check that inactive_user is excluded due to recent system dots
+        self.assertNotIn(self.inactive_user.email, user_emails)
+        
+        # Check that other expected users are excluded
+        self.assertNotIn(self.active_user.email, user_emails)
+        self.assertNotIn(self.receiver.email, user_emails)
+        self.assertNotIn(self.system_user.email, user_emails)
+        
+        # Check for unexpected users
+        our_test_users = {self.system_user.email, self.receiver.email, self.active_user.email, 
+                         self.inactive_user.email, self.never_gave_dots_user.email}
+        found_users = set(user_emails)
+        extra_users = found_users - our_test_users
+        
+        # If there are extra users, this might indicate a test isolation issue
+        if extra_users:
+            self.fail(f"Found unexpected users in result: {extra_users}")
+        
+        # We should have exactly 1 user (never_gave_dots_user)
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0].email, self.never_gave_dots_user.email)
 
