@@ -369,3 +369,49 @@ def clean_name_field(value, field_name):
             raise serializers.ValidationError(f"Invalid characters detected in {field_name}")
     
     return cleaned_value
+
+
+def clean_label_field(value, field_name):
+    """Helper method to clean and validate label fields - more permissive than name fields"""
+    if not value:
+        return value
+        
+    # Strip HTML tags and trim whitespace
+    cleaned_value = strip_tags(value).strip()
+    
+    # Basic length validation
+    if len(cleaned_value) < 1:
+        raise serializers.ValidationError(f"{field_name} cannot be empty")
+    
+    if len(cleaned_value) > 200:
+        raise serializers.ValidationError(f"{field_name} is too long (max 200 characters)")
+    
+    # More permissive pattern for labels - allows most printable characters except dangerous ones
+    # Allows letters, numbers, spaces, common punctuation, quotes, colons, etc.
+    label_pattern = r'^[a-zA-ZÀ-ÿ\u0100-\u017F\u0180-\u024F0-9\s\'\"\-\.\,\!\?\:\;\(\)\[\]\{\}]+$'
+    
+    if not re.match(label_pattern, cleaned_value):
+        raise serializers.ValidationError(f"{field_name} contains invalid characters")
+    
+    # Check for suspicious injection patterns (same as name fields)
+    suspicious_patterns = [
+        r'<script.*?>',    # Script tags
+        r'javascript:',    # JavaScript protocol
+        r'on\w+\s*=',     # Event handlers (onclick, onload, etc.)
+        r'DROP\s+TABLE',   # SQL injection
+        r'SELECT\s+\*',    # SQL injection
+        r'UNION\s+SELECT', # SQL injection
+        r'INSERT\s+INTO',  # SQL injection
+        r'DELETE\s+FROM',  # SQL injection
+        r'UPDATE\s+SET',   # SQL injection
+        r'--',             # SQL comments
+        r'/\*.*?\*/',      # SQL block comments
+        r'eval\s*\(',      # JavaScript eval
+        r'expression\s*\(', # CSS expression
+    ]
+    
+    for pattern in suspicious_patterns:
+        if re.search(pattern, cleaned_value, re.IGNORECASE):
+            raise serializers.ValidationError(f"Invalid characters detected in {field_name}")
+    
+    return cleaned_value
