@@ -68,22 +68,12 @@ def find_inactive_dot_givers(business_days=4):
         cutoff_date = get_business_days_ago(business_days)
         logger.info(f"Looking for users inactive since: {cutoff_date}")
         
-        # Find users who haven't given dots since cutoff_date using dynamic calculation
-        # Get users who have given dots recently (to exclude them)
-        users_with_recent_dots = User.objects.filter(
-            is_active=True,
-            role__in=['team_member', 'manager'],
-            dots_given_by__created_at__gte=cutoff_date
-        ).distinct()
-        
-        print(users_with_recent_dots)
-        
-        # Find inactive users (those not in the recent dots list)
+        # Find users who haven't given dots since cutoff_date
         inactive_users = User.objects.filter(
             is_active=True,
             role__in=['team_member', 'manager']  # Exclude system users
         ).exclude(
-            id__in=users_with_recent_dots.values_list('id', flat=True)
+            last_dots_given__gte=cutoff_date  # Exclude users who gave dots recently
         ).exclude(
             # Exclude users who received system dots in last 4 days (prevent spam)
             dots_received_by__giver__role='system',
