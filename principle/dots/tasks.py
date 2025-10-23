@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 
 from celery import shared_task
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils import timezone
 from dots.models import DotsDetails, DotsGiven, DotsLabel, DotType
 from user.models import User
@@ -68,24 +68,51 @@ def find_inactive_dot_givers(business_days=4):
         cutoff_date = get_business_days_ago(business_days)
         logger.info(f"Looking for users inactive since: {cutoff_date}")
         
+        # Debug: Check all users and their last dot activity
+        all_users = User.objects.filter(is_active=True, role__in=['team_member', 'manager'])
+        logger.info(f"Total active users to check: {all_users.count()}")
+        
+        spam_prevention_cutoff = timezone.now() - timedelta(days=4)
+        
+        for u in all_users:
+            last_gave_dots = DotsGiven.objects.filter(giver=u).order_by('-created_at').first()
+            last_gave_time = last_gave_dots.created_at if last_gave_dots else None
+            
+            # Check if user received system dots recently (spam prevention)
+            received_system_dots_recently = DotsGiven.objects.filter(
+                receiver=u,
+                giver__role='system',
+                created_at__gte=spam_prevention_cutoff
+            ).exists()
+            
+            is_inactive = (last_gave_time < cutoff_date if last_gave_time else True)
+            will_be_excluded = received_system_dots_recently
+            
+            logger.info(
+                f"User: {u.email}, Last gave: {last_gave_time}, "
+                f"Inactive: {is_inactive}, Spam filter: {will_be_excluded}"
+            )
+        
         # Find users who haven't given dots since cutoff_date
         inactive_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager']  # Exclude system users
+            role__in=['team_member', 'manager']
+        ).annotate(
+            last_gave_dots=Max('dots_given_by__created_at')
+        ).filter(
+            Q(last_gave_dots__lt=cutoff_date) | Q(last_gave_dots__isnull=True)
         ).exclude(
-            last_dots_given__gte=cutoff_date  # Exclude users who gave dots recently
-        ).exclude(
-            # Exclude users who received system dots in last 4 days (prevent spam)
             dots_received_by__giver__role='system',
-            dots_received_by__created_at__gte=timezone.now() - timedelta(days=4)
+            dots_received_by__created_at__gte=spam_prevention_cutoff
         ).distinct()
+        
+        logger.info(f"Query returned {inactive_users.count()} inactive users")
         
         return list(inactive_users)
         
     except Exception as e:
         logger.error(f"Error finding inactive users: {str(e)}")
         return []
-
 
 def get_accountability_dot_config():
     """Get the dot labels and type for accountability dots"""
