@@ -117,8 +117,16 @@ class DotsGivenCreateSerializer(serializers.Serializer):
     
     def validate(self, attrs):
         request = self.context.get('request')
+        
+        # Existing validation: prevent self-dots
         if request and request.user.id in attrs['receiver_ids']:
             raise serializers.ValidationError("You cannot give dots to yourself")
+        
+        # NEW FEATURE: Consecutive dots restriction
+        # Only apply restriction for single recipient submissions
+        if request and len(attrs['receiver_ids']) == 1:
+            validate_consecutive_dots_restriction(request.user, attrs['details'])
+        
         return attrs
     
     def create(self, validated_data):
@@ -403,3 +411,49 @@ class DotsGivenUpdateResponseSerializer(serializers.Serializer):
     """Response serializer for successful update"""
     message = serializers.CharField()
     updated_dots = DotsGivenResponseSerializer()
+    
+
+def validate_consecutive_dots_restriction(user, current_details):
+    """
+    Validate that user hasn't given only thumbs_up/ok for 3 consecutive submissions.
+    If they have, they must include a loop in the current submission to give thumbs_up.
+    """
+    # Get last 3 dots submitted by the user
+    last_dots = DotsGiven.objects.filter(
+        giver=user
+    ).prefetch_related(
+        'details__dot_type'
+    ).order_by('-created_at')[:3]
+    
+    # If user has submitted less than 3 dots, no restriction applies
+    if len(last_dots) < 3:
+        return
+    
+    # Check if all last 3 dots contain only thumbs_up/ok (no loop)
+    consecutive_no_loop_count = 0
+    
+    for dot in last_dots:
+        dot_types = [detail.dot_type.type for detail in dot.details.all()]
+        
+        # Check if this dot has any loop
+        has_loop = 'loop' in dot_types
+        
+        if not has_loop:
+            # This dot has only thumbs_up/ok
+            consecutive_no_loop_count += 1
+        else:
+            # This dot has a loop, break the consecutive chain
+            break
+    
+    # If all last 3 dots had no loops, apply restriction
+    if consecutive_no_loop_count >= 3:
+        # Check if current submission contains thumbs_up
+        current_dot_types = [detail['dot_type_name'] for detail in current_details]
+        current_has_loop = 'loop' in current_dot_types
+        
+        if not current_has_loop:
+            logger.warning(f"User {user.id} blocked: 3 consecutive non-loop dots, trying to submit thumbs_up without loop")
+            raise serializers.ValidationError(
+                "You have given only thumbs_up/ok feedback in your last 3 submissions. "
+                "You must include at least one 'loop' feedback before giving more thumbs_up dots."
+            )
