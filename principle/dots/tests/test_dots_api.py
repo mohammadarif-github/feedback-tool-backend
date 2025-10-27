@@ -377,7 +377,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_received_details_user_not_found(self):
@@ -416,7 +416,7 @@ class DotsAPITests(APITestCase):
         # Check dots data structure if any exist
         if response.data['results']:
             dot = response.data['results'][0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_received_paginated_with_page_params(self):
@@ -469,7 +469,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_given_details_user_not_found(self):
@@ -511,7 +511,7 @@ class DotsAPITests(APITestCase):
         # Check dots data structure if any exist
         if response.data['results']:
             dot = response.data['results'][0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_given_paginated_with_page_params(self):
