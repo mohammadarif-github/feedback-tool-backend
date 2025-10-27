@@ -218,11 +218,12 @@ class DotsTransactionDetailSerializer(serializers.ModelSerializer):
     receiver_name = serializers.SerializerMethodField()
     giver_is_active = serializers.BooleanField(source='giver.is_active', read_only=True)
     receiver_is_active = serializers.BooleanField(source='receiver.is_active', read_only=True)
+    # dot_quality = serializers.SerializerMethodField()
     details = DotsDetailsResponseSerializer(many=True, read_only=True)
     
     class Meta:
         model = DotsGiven
-        fields = ('id', 'giver_name', 'giver_is_active', 'receiver_name', 'receiver_is_active', 'giver_id', 'receiver_id', 'comment', 'details', 'created_at')
+        fields = ('id', 'giver_name', 'giver_is_active', 'receiver_name', 'receiver_is_active', 'giver_id', 'receiver_id', 'dot_quality', 'comment', 'details', 'created_at')
     
     def get_giver_name(self, obj):
         return f"{obj.giver.first_name} {obj.giver.last_name}".strip() or obj.giver.email.split('@')[0]

@@ -12,7 +12,7 @@ class DotsAdmin(admin.ModelAdmin):
 class DotsDetailsAdmin(admin.ModelAdmin):
     list_display = ('dot', 'label', 'dot_type', 'get_dot_comment')
     search_fields = ('dot__giver__email', 'dot__receiver__email', 'label__label', 'dot_type__type')
-    list_filter = ('dot_type', 'dot__giver', 'dot__receiver')
+    list_filter = ('dot_type', 'dot__dot_quality', 'dot__giver', 'dot__receiver')
     
     def get_dot_comment(self, obj):
         return obj.dot.comment

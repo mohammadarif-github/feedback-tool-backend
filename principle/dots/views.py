@@ -806,6 +806,8 @@ class UserDotsSummaryView(APIView):
         # 1. Basic stats with single query
         basic_stats = DotsDetails.objects.filter(
             models.Q(dot__giver=user) | models.Q(dot__receiver=user)
+        ).exclude(
+            dot__dot_quality='bad'  # Exclude bad dots from all counts
         ).aggregate(
             total_given=Count('id', filter=models.Q(dot__giver=user)),
             total_received=Count('id', filter=models.Q(dot__receiver=user)),
@@ -816,10 +818,12 @@ class UserDotsSummaryView(APIView):
             received_ok=Count('id', filter=models.Q(dot__receiver=user, dot_type__type='ok')),
             received_loop=Count('id', filter=models.Q(dot__receiver=user, dot_type__type='loop'))
         )
-        
+                
         # 2. Last activity dates with single query
         activity_stats = DotsGiven.objects.filter(
             models.Q(giver=user) | models.Q(receiver=user)
+        ).exclude(
+            dot_quality='bad'
         ).aggregate(
             last_given=Max('created_at', filter=models.Q(giver=user)),
             last_received=Max('created_at', filter=models.Q(receiver=user))
@@ -830,6 +834,8 @@ class UserDotsSummaryView(APIView):
             dot__receiver=user
         ).select_related(
             'dot__giver'
+        ).exclude(
+            dot__dot_quality='bad'
         ).values(
             'dot__giver__id', 'dot__giver__email', 'dot__giver__first_name',
             'dot__giver__last_name', 'dot__giver__is_active'
@@ -861,6 +867,8 @@ class UserDotsSummaryView(APIView):
             dot__giver=user
         ).select_related(
             'dot__receiver'
+        ).exclude(
+            dot__dot_quality='bad'
         ).values(
             'dot__receiver__id', 'dot__receiver__email', 'dot__receiver__first_name',
             'dot__receiver__last_name', 'dot__receiver__is_active'
@@ -892,6 +900,8 @@ class UserDotsSummaryView(APIView):
             dot__receiver=user
         ).select_related(
             'label__category'
+        ).exclude(
+            dot__dot_quality = 'bad'
         ).values(
             'label__label', 'label__category__name'
         ).annotate(
@@ -906,6 +916,8 @@ class UserDotsSummaryView(APIView):
             dot__giver=user
         ).select_related(
             'label__category'
+        ).exclude(
+            dot__dot_quality = 'bad'
         ).values(
             'label__label', 'label__category__name'
         ).annotate(
