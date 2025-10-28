@@ -1104,3 +1104,209 @@ class DotsAPITests(APITestCase):
         }
         response = self.client.post(url, data_fourth, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+    # Dot Quality Update API Tests
+    def test_update_dot_quality_success_admin(self):
+        """Test PUT /dots/{id}/quality/ - successful quality update by admin"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'Dot quality updated successfully')
+        
+        # Verify database update
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        
+    def test_update_dot_quality_success_bad_rating(self):
+        """Test PUT /dots/{id}/quality/ - successful quality update with 'bad' rating"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'bad'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'Dot quality updated successfully')
+        
+        # Verify database update
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.dot_quality, 'bad')
+        
+    def test_update_dot_quality_invalid_choice(self):
+        """Test PUT /dots/{id}/quality/ - invalid quality choice"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'invalid_quality'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('dot_quality', response.data)
+        
+    def test_update_dot_quality_missing_field(self):
+        """Test PUT /dots/{id}/quality/ - missing dot_quality field"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {}
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('dot_quality', response.data)
+        
+    def test_update_dot_quality_non_admin_forbidden(self):
+        """Test PUT /dots/{id}/quality/ - non-admin user forbidden"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+    
+    def test_update_dot_quality_unauthenticated(self):
+        """Test PUT /dots/{id}/quality/ - unauthenticated access"""
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        
+    def test_update_dot_quality_not_found(self):
+        """Test PUT /dots/{id}/quality/ - dots record not found"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': 99999})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+    def test_update_dot_quality_team_member_forbidden(self):
+        """Test PUT /dots/{id}/quality/ - team member (non-admin) cannot update quality"""
+        # Create a team member user to ensure proper role testing
+        team_member = User.objects.create_user(
+            email='teammember@lexaeon.com',
+            password='TeamPass123!', # nosec
+            first_name='Team',
+            last_name='Member',
+            role='team_member'
+        )
+        
+        self.client.force_authenticate(user=team_member)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+    
+    def test_update_dot_quality_business_admin_success(self):
+        """Test PUT /dots/{id}/quality/ - business admin can update quality"""
+        # Create a business admin user
+        business_admin = User.objects.create_user(
+            email='businessadmin@lexaeon.com',
+            password='BusinessPass123!', # nosec
+            first_name='Business',
+            last_name='Admin',
+            role='admin'
+        )
+        
+        self.client.force_authenticate(user=business_admin)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['message'], 'Dot quality updated successfully')
+        
+    def test_update_dot_quality_preserve_other_fields(self):
+        """Test PUT /dots/{id}/quality/ - ensure other fields are not modified"""
+        original_comment = self.dots_given_1.comment
+        original_created_at = self.dots_given_1.created_at
+        original_giver = self.dots_given_1.giver
+        original_receiver = self.dots_given_1.receiver
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify other fields remain unchanged
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.comment, original_comment)
+        self.assertEqual(self.dots_given_1.created_at, original_created_at)
+        self.assertEqual(self.dots_given_1.giver, original_giver)
+        self.assertEqual(self.dots_given_1.receiver, original_receiver)
+        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+
+    def test_update_dot_quality_multiple_updates(self):
+        """Test PUT /dots/{id}/quality/ - multiple quality updates on same dot"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        
+        # First update to 'excellent'
+        data = {'dot_quality': 'excellent'}
+        response = self.client.put(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        
+        # Second update to 'bad'
+        data = {'dot_quality': 'bad'}
+        response = self.client.put(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.dot_quality, 'bad')
+        
+    def test_update_dot_quality_case_sensitivity(self):
+        """Test PUT /dots/{id}/quality/ - ensure case sensitivity for quality values"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        
+        # Test uppercase should fail
+        data = {'dot_quality': 'EXCELLENT'}
+        response = self.client.put(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        
+        # Test mixed case should fail
+        data = {'dot_quality': 'Excellent'}
+        response = self.client.put(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_update_dot_quality_with_extra_fields(self):
+        """Test PUT /dots/{id}/quality/ - extra fields in request should be ignored"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
+        data = {
+            'dot_quality': 'excellent',
+            'comment': 'This should be ignored',
+            'extra_field': 'This should also be ignored'
+        }
+        response = self.client.put(url, data, format='json')
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify only dot_quality was updated, comment remains unchanged
+        self.dots_given_1.refresh_from_db()
+        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        self.assertEqual(self.dots_given_1.comment, 'Great job on the project!')
+        

@@ -153,6 +153,13 @@ class GiveDotsView(APIView):
                 response_serializer = DotsGivenMultiResponseSerializer(dots_list)
                 return Response(response_serializer.data, status=status.HTTP_201_CREATED)
             else:
+                if 'non_field_errors' in serializer.errors:
+                    for error in serializer.errors['non_field_errors']:
+                        if 'thumbs_up/ok' in str(error):
+                            return Response({
+                                'error': str(error)
+                            }, status=status.HTTP_400_BAD_REQUEST)
+                
                 logger.error(f"GiveDotsView validation failed: {serializer.errors}")
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
                 

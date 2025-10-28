@@ -455,5 +455,5 @@ def validate_consecutive_dots_restriction(user, current_details):
             logger.warning(f"User {user.id} blocked: 3 consecutive non-loop dots, trying to submit thumbs_up without loop")
             raise serializers.ValidationError(
                 "You have given only thumbs_up/ok feedback in your last 3 submissions. "
-                "You must include at least one 'loop' feedback before giving more thumbs_up dots."
+                "You must include at least one 'loop' feedback before giving more dots."
             )
