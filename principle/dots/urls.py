@@ -18,7 +18,7 @@ urlpatterns = [
     path('categories-with-labels/', DotsCategoryWithLabelsView.as_view(), name='categories-with-labels'),
     path('give-dots/', GiveDotsView.as_view(), name='give-dots'),
     path('dots/<int:pk>/edit/', DotsGivenUpdateAPIView.as_view(), name='dots-edit'),
-    path('dots/<int:pk>/update-quality/', DotsQualityUpdateAPIView.as_view(), name='dots-update-quality'),
+    path('dots/<int:pk>/update-quality/', DotsQualityUpdateAPIView.as_view(), name='dots-quality-update'),
     
     
     path('users/<int:user_id>/summary/', UserDotsSummaryView.as_view(), name='user-dots-summary'),
