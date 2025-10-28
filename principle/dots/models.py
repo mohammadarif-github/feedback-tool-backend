@@ -26,12 +26,18 @@ class DotType(models.Model):
         return self.type
 
 class DotsGiven(models.Model):
+    DOT_QUALITY_CHOICES = [
+        ('bad', 'Bad'),
+        ('excellent', 'Excellent'),
+    ]
+    
     giver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dots_given_by')
     receiver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dots_received_by')
     comment = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     legacy_dot_id = models.CharField(max_length=255, null=True, blank=True, unique=True)
+    dot_quality = models.CharField(max_length=15, choices=DOT_QUALITY_CHOICES, null=True, blank=True)
     
     def __str__(self):
         return f"{self.giver.email} → {self.receiver.email}"

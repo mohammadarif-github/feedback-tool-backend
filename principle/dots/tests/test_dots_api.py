@@ -377,7 +377,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_received_details_user_not_found(self):
@@ -416,7 +416,7 @@ class DotsAPITests(APITestCase):
         # Check dots data structure if any exist
         if response.data['results']:
             dot = response.data['results'][0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_received_paginated_with_page_params(self):
@@ -469,7 +469,7 @@ class DotsAPITests(APITestCase):
         
         if response.data:
             dot = response.data[0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_given_details_user_not_found(self):
@@ -511,7 +511,7 @@ class DotsAPITests(APITestCase):
         # Check dots data structure if any exist
         if response.data['results']:
             dot = response.data['results'][0]
-            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details'}
+            expected_fields = {'id', 'giver_id', 'giver_name', 'giver_is_active', 'receiver_id', 'receiver_name', 'receiver_is_active', 'comment', 'created_at', 'details', 'dot_quality'}
             self.assertEqual(set(dot.keys()), expected_fields)
 
     def test_user_dots_given_paginated_with_page_params(self):
@@ -749,3 +749,358 @@ class DotsAPITests(APITestCase):
         response = self.client.post(url, data, format='multipart')
         
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    # Consecutive Dots Restriction Tests
+    def test_consecutive_dots_restriction_new_user_no_restriction(self):
+        """Test that new users with < 3 dots history have no restrictions"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('give-dots')
+        
+        # Give first thumbs_up dot (should succeed)
+        data = {
+            'receiver_ids': [self.other_user.id],
+            'comment': 'First dot ever',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_under_three_dots(self):
+        """Test that users with exactly 2 dots history have no restrictions"""
+        # Use a fresh user without existing dots history
+        fresh_user = User.objects.create_user(
+            email='fresh@lexaeon.com',
+            password='FreshPass123!',  # nosec
+            first_name='Fresh',
+            last_name='User',
+            role='team_member'
+        )
+        self.client.force_authenticate(user=fresh_user)
+        url = reverse('give-dots')
+        
+        # Create 2 historical dots with only thumbs_up/ok
+        for i in range(2):
+            dot = DotsGiven.objects.create(
+                giver=fresh_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+        
+        # Try to give another thumbs_up dot (should succeed)
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Third dot should work',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_exactly_three_non_loop_blocked(self):
+        """Test that user is blocked after exactly 3 consecutive non-loop dots"""
+        # Use a fresh user without existing dots history
+        fresh_user = User.objects.create_user(
+            email='fresh3@lexaeon.com',
+            password='FreshPass123!',  # nosec
+            first_name='Fresh3',
+            last_name='User',
+            role='team_member'
+        )
+        self.client.force_authenticate(user=fresh_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots with only thumbs_up/ok (no loop)
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=fresh_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            # Mix thumbs_up and ok, but no loop
+            dot_type = self.thumbs_up_type if i % 2 == 0 else self.ok_type
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=dot_type
+            )
+        
+        # Try to give thumbs_up dot (should be blocked)
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'This should be blocked',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('last 3 submissions', str(response.data))
+        self.assertIn('loop', str(response.data))
+
+    def test_consecutive_dots_restriction_three_non_loop_ok_submission_allowed(self):
+        """Test that 'ok' submissions are allowed even after 3 consecutive non-loop dots"""
+        # Use a fresh user without existing dots history
+        fresh_user = User.objects.create_user(
+            email='fresh2@lexaeon.com',
+            password='FreshPass123!', # nosec
+            first_name='Fresh2',
+            last_name='User',
+            role='team_member'
+        )
+        self.client.force_authenticate(user=fresh_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots with only thumbs_up/ok (no loop)
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=fresh_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+        
+        # Try to give only 'ok' dot (should be allowed)
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Only ok should be allowed',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'loop'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_three_non_loop_with_loop_allowed(self):
+        """Test that submissions with loop are allowed even after 3 consecutive non-loop dots"""
+        # Use a fresh user without existing dots history
+        fresh_user = User.objects.create_user(
+            email='fresh4@lexaeon.com',
+            password='FreshPass123!', # nosec
+            first_name='Fresh4',
+            last_name='User',
+            role='team_member'
+        )
+        self.client.force_authenticate(user=fresh_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots with only thumbs_up/ok (no loop)
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=fresh_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+        
+        # Try to give thumbs_up + loop (should be allowed)
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Thumbs up with loop should be allowed',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                },
+                {
+                    'label_id': self.team_player_label.id,
+                    'dot_type_name': 'loop'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_loop_breaks_consecutive_chain(self):
+        """Test that a loop in the sequence breaks the consecutive chain"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('give-dots')
+        
+        # Create historical dots: thumbs_up, loop, thumbs_up, thumbs_up
+        # The loop in the second-to-last position should break the chain
+        dot_types = [self.thumbs_up_type, self.loop_type, self.thumbs_up_type, self.thumbs_up_type]
+        
+        for i, dot_type in enumerate(dot_types):
+            dot = DotsGiven.objects.create(
+                giver=self.regular_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=dot_type
+            )
+        
+        # The last 3 dots are: loop, thumbs_up, thumbs_up
+        # Since there's a loop, no restriction should apply
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Should be allowed due to loop in history',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_multiple_recipients_not_restricted(self):
+        """Test that multiple recipient submissions are not restricted"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots with only thumbs_up/ok (no loop)
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=self.regular_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+        
+        # Try to give thumbs_up to multiple recipients (should be allowed)
+        data = {
+            'receiver_ids': [self.receiver_user.id, self.other_user.id],
+            'comment': 'Multiple recipients should bypass restriction',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_consecutive_dots_restriction_mixed_details_in_historical_dots(self):
+        """Test restriction with mixed dot types within single historical submissions"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots, each with mixed types but no loop
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=self.regular_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            # Each dot has both thumbs_up and ok, but no loop
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.team_player_label,
+                dot_type=self.ok_type
+            )
+        
+        # Try to give thumbs_up (should be blocked)
+        data = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Should be blocked',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_consecutive_dots_restriction_reset_after_loop_submission(self):
+        """Test that giving a loop resets the consecutive counter"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('give-dots')
+        
+        # Create 3 historical dots with only thumbs_up/ok (no loop)
+        for i in range(3):
+            dot = DotsGiven.objects.create(
+                giver=self.regular_user,
+                receiver=self.other_user,
+                comment=f'Historical dot {i+1}'
+            )
+            DotsDetails.objects.create(
+                dot=dot,
+                label=self.great_work_label,
+                dot_type=self.thumbs_up_type
+            )
+        
+        # Give a dot with loop (should reset the counter)
+        data_with_loop = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Giving loop to reset counter',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'loop'
+                }
+            ]
+        }
+        response = self.client.post(url, data_with_loop, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+        # Now give two more non-loop dots
+        for i in range(2):
+            data = {
+                'receiver_ids': [self.other_user.id],
+                'comment': f'Post-reset dot {i+1}',
+                'details': [
+                    {
+                        'label_id': self.great_work_label.id,
+                        'dot_type_name': 'thumbs_up'
+                    }
+                ]
+            }
+            response = self.client.post(url, data, format='json')
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        
+        # The fourth thumbs_up should still be allowed (only 2 consecutive since loop)
+        data_fourth = {
+            'receiver_ids': [self.receiver_user.id],
+            'comment': 'Fourth thumbs_up should be allowed',
+            'details': [
+                {
+                    'label_id': self.great_work_label.id,
+                    'dot_type_name': 'thumbs_up'
+                }
+            ]
+        }
+        response = self.client.post(url, data_fourth, format='json')
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)

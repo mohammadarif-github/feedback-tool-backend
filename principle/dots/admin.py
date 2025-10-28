@@ -10,14 +10,18 @@ class DotsAdmin(admin.ModelAdmin):
     list_filter = ('category',)
 
 class DotsDetailsAdmin(admin.ModelAdmin):
-    list_display = ('dot', 'label', 'dot_type')
+    list_display = ('dot', 'label', 'dot_type', 'get_dot_comment')
     search_fields = ('dot__giver__email', 'dot__receiver__email', 'label__label', 'dot_type__type')
-    list_filter = ('dot_type', 'dot__giver', 'dot__receiver')
+    list_filter = ('dot_type', 'dot__dot_quality', 'dot__giver', 'dot__receiver')
+    
+    def get_dot_comment(self, obj):
+        return obj.dot.comment
+    get_dot_comment.short_description = 'Comment'
 
 class DotsGivenAdmin(admin.ModelAdmin):
-    list_display = ('giver', 'receiver', 'comment', 'created_at')
+    list_display = ('giver', 'receiver', 'comment', 'dot_quality', 'created_at')
     search_fields = ('giver__email', 'receiver__email')
-    list_filter = ('giver', 'receiver')
+    list_filter = ('dot_quality', 'giver', 'receiver')
 
 admin.site.register(DotsCategory)
 admin.site.register(DotsLabel, DotsAdmin)

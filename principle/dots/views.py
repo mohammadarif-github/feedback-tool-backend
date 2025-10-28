@@ -28,12 +28,12 @@ logger = logging.getLogger('api.business')
 performance_logger = logging.getLogger('api.performance')
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
-from .serializers import (CSVUploadSerializer, DotsCategorySerializer,
+from .serializers import (CSVUploadSerializer, DotQualityUpdateSerializer,
+                          DotsCategorySerializer,
                           DotsCategoryWithLabelsSerializer,
                           DotsGivenCreateSerializer,
                           DotsGivenMultiResponseSerializer,
                           DotsGivenResponseSerializer,
-                          DotsGivenUpdateResponseSerializer,
                           DotsGivenUpdateSerializer, DotsLabelSerializer,
                           DotsSummaryResponseSerializer,
                           DotsTransactionDetailSerializer)
@@ -243,6 +243,42 @@ class DotsGivenUpdateAPIView(APIView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
+class DotsQualityUpdateAPIView(APIView):
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+
+    @extend_schema(
+    summary="Update dot quality (Admin only)",
+    description="Update the quality rating of a specific dot. Only admin users can perform this action.",
+    request=DotQualityUpdateSerializer,
+    responses={
+        200: OpenApiResponse(description="Dot quality updated successfully"),
+        400: OpenApiResponse(description="Validation errors"),
+        403: OpenApiResponse(description="Admin access required"),
+        404: OpenApiResponse(description="DotsGiven not found")
+        }
+    )
+    def put(self, request, pk):
+        try:
+            dots_given = DotsGiven.objects.get(id=pk)
+        except DotsGiven.DoesNotExist:
+            return Response({"error": "DotsGiven not found"}, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = DotQualityUpdateSerializer(data=request.data)
+        if serializer.is_valid():
+            # Update the dot quality
+            dots_given.dot_quality = serializer.validated_data['dot_quality']
+            dots_given.save()
+            
+            # Log admin action
+            logger.info(f"Admin {request.user.email} updated dot quality for DotsGiven {pk} to {dots_given.dot_quality}")
+            
+            return Response({
+                "message": "Dot quality updated successfully",
+                "dot_given_id": dots_given.id,
+                "dot_quality": dots_given.dot_quality
+            }, status=status.HTTP_200_OK)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class DotsLabelViewSet(ViewSet):
     authentication_classes = [AdminSessionAuthentication]
@@ -770,6 +806,8 @@ class UserDotsSummaryView(APIView):
         # 1. Basic stats with single query
         basic_stats = DotsDetails.objects.filter(
             models.Q(dot__giver=user) | models.Q(dot__receiver=user)
+        ).exclude(
+            dot__dot_quality='bad'  # Exclude bad dots from all counts
         ).aggregate(
             total_given=Count('id', filter=models.Q(dot__giver=user)),
             total_received=Count('id', filter=models.Q(dot__receiver=user)),
@@ -780,10 +818,12 @@ class UserDotsSummaryView(APIView):
             received_ok=Count('id', filter=models.Q(dot__receiver=user, dot_type__type='ok')),
             received_loop=Count('id', filter=models.Q(dot__receiver=user, dot_type__type='loop'))
         )
-        
+                
         # 2. Last activity dates with single query
         activity_stats = DotsGiven.objects.filter(
             models.Q(giver=user) | models.Q(receiver=user)
+        ).exclude(
+            dot_quality='bad'
         ).aggregate(
             last_given=Max('created_at', filter=models.Q(giver=user)),
             last_received=Max('created_at', filter=models.Q(receiver=user))
@@ -794,6 +834,8 @@ class UserDotsSummaryView(APIView):
             dot__receiver=user
         ).select_related(
             'dot__giver'
+        ).exclude(
+            dot__dot_quality='bad'
         ).values(
             'dot__giver__id', 'dot__giver__email', 'dot__giver__first_name',
             'dot__giver__last_name', 'dot__giver__is_active'
@@ -825,6 +867,8 @@ class UserDotsSummaryView(APIView):
             dot__giver=user
         ).select_related(
             'dot__receiver'
+        ).exclude(
+            dot__dot_quality='bad'
         ).values(
             'dot__receiver__id', 'dot__receiver__email', 'dot__receiver__first_name',
             'dot__receiver__last_name', 'dot__receiver__is_active'
@@ -856,6 +900,8 @@ class UserDotsSummaryView(APIView):
             dot__receiver=user
         ).select_related(
             'label__category'
+        ).exclude(
+            dot__dot_quality = 'bad'
         ).values(
             'label__label', 'label__category__name'
         ).annotate(
@@ -870,6 +916,8 @@ class UserDotsSummaryView(APIView):
             dot__giver=user
         ).select_related(
             'label__category'
+        ).exclude(
+            dot__dot_quality = 'bad'
         ).values(
             'label__label', 'label__category__name'
         ).annotate(
