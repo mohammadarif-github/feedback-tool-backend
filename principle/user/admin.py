@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 
-from .models import BlacklistedAccessToken, User
+from .models import BlacklistedAccessToken, Notification, User
 
 
 class CustomUserCreationForm(UserCreationForm):
@@ -39,6 +39,12 @@ class UserAdmin(BaseUserAdmin):
     
     search_fields = ('email', 'first_name', 'last_name')
     ordering = ('email',)
+    
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ( 'recipient','is_read', 'created_at')
+    list_filter = ('is_read', 'recipient')
+    search_fields = ('recipient', 'message')
 
 admin.site.register(User, UserAdmin)
 admin.site.register(BlacklistedAccessToken)
+admin.site.register(Notification, NotificationAdmin)
