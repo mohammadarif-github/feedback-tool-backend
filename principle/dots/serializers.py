@@ -329,40 +329,14 @@ class DotsLabelSerializer(serializers.ModelSerializer):
             )
         return data
 
-    
-class DotsDetailsUpdateSerializer(serializers.Serializer):
-    label_id = serializers.IntegerField()
-    dot_type_name = serializers.CharField()
-    
-    def validate_label_id(self, value):
-        try:
-            label = DotsLabel.objects.get(id=value)
-            return value
-        except DotsLabel.DoesNotExist:
-            raise serializers.ValidationError("Invalid label ID")
-    
-    def validate_dot_type_name(self, value):
-        try:
-            dot_type = DotType.objects.get(type=value)
-            return value
-        except DotType.DoesNotExist:
-            raise serializers.ValidationError("Invalid dot type")
-    
-    def validate(self, attrs):
-        # Store the actual objects like in your create serializer
-        attrs['_label_obj'] = DotsLabel.objects.get(id=attrs['label_id'])
-        attrs['_dot_type_obj'] = DotType.objects.get(type=attrs['dot_type_name'])
-        return attrs
 
 class DotQualityUpdateSerializer(serializers.Serializer):
     dot_quality = serializers.ChoiceField(choices=[('bad', 'Bad'), ('excellent', 'Excellent')])
 
 class DotsGivenUpdateSerializer(serializers.ModelSerializer):
-    details = DotsDetailsUpdateSerializer(many=True)
-    
     class Meta:
         model = DotsGiven
-        fields = ('id', 'comment', 'details')
+        fields = ('id', 'comment')
         read_only_fields = ('id', 'giver', 'receiver', 'created_at', 'updated_at')
     
     def validate(self, attrs):
@@ -372,44 +346,11 @@ class DotsGivenUpdateSerializer(serializers.ModelSerializer):
         return attrs
     
     def update(self, instance, validated_data):
-        details_data = validated_data.pop('details', [])
-        
         instance.comment = validated_data.get('comment', instance.comment)
         instance.save()
         
-        self._update_details(instance, details_data)
-        
         return instance
-        
     
-    def _update_details(self, dots_given, details_data):
-        current_details = {detail.id: detail for detail in dots_given.details.all()}
-        updated_detail_ids = set()
-        
-        for detail_data in details_data:
-            detail_id = detail_data.get('id')
-            
-            if detail_id and detail_id in current_details:
-                # Update existing detail
-                detail = current_details[detail_id]
-                detail.label = detail_data['_label_obj']
-                detail.dot_type = detail_data['_dot_type_obj']
-                detail.save()
-                updated_detail_ids.add(detail_id)
-            else:
-                # Create new detail
-                new_detail = DotsDetails.objects.create(
-                    dot=dots_given,
-                    label=detail_data['_label_obj'],
-                    dot_type=detail_data['_dot_type_obj']
-                )
-                updated_detail_ids.add(new_detail.id)
-        
-        # Delete details that weren't included in the update
-        details_to_delete = set(current_details.keys()) - updated_detail_ids
-        if details_to_delete:
-            DotsDetails.objects.filter(id__in=details_to_delete).delete()
-
 class DotsGivenUpdateResponseSerializer(serializers.Serializer):
     """Response serializer for successful update"""
     message = serializers.CharField()
