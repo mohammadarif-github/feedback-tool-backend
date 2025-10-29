@@ -116,7 +116,7 @@ class Notification(models.Model):
     
     class Meta:
         indexes = [
-            models.Index(fields=['is_read', 'created_at']),  # Unread notifications, newest first
+            models.Index(fields=['is_read', 'created_at']),
         ] 
     
     def __str__(self):
