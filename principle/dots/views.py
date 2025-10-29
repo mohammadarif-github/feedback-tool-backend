@@ -643,6 +643,204 @@ class DotsLabelViewSet(ViewSet):
             return Response({
                 'error': f'Error processing file: {str(e)}'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+    @extend_schema(
+        summary="Download Legacy Dots as CSV (Batched)",
+        description="Download dots data in batches by user. Specify batch_size and batch_number to get specific user groups.",
+        parameters=[
+            OpenApiParameter(
+                name='batch_size',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Number of users per batch (default: 5, max: 20)',
+                required=False
+            ),
+            OpenApiParameter(
+                name='batch_number',
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description='Batch number to download (starts from 1)',
+                required=False
+            ),
+            OpenApiParameter(
+                name='user_type',
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                description='Filter by user type: "giver" or "receiver" (default: "giver")',
+                required=False
+            )
+        ],
+        responses={
+            200: OpenApiTypes.BINARY,
+            400: OpenApiTypes.OBJECT,
+        },
+        methods=['GET']
+    )
+    @action(
+        detail=False,
+        methods=['GET'],
+        url_path='download-legacy-dots-csv',
+        url_name='download-legacy-dots-csv'
+    )
+    def download_legacy_dots_csv(self, request):
+        """Download dots data in CSV format with batch support"""
+        try:
+            # Get query parameters
+            batch_size = int(request.query_params.get('batch_size', 5))
+            batch_number = int(request.query_params.get('batch_number', 1))
+            user_type = request.query_params.get('user_type', 'giver')
+            
+            # Validate parameters
+            if batch_size < 1 or batch_size > 20:
+                return Response(
+                    {'error': 'batch_size must be between 1 and 20'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if batch_number < 1:
+                return Response(
+                    {'error': 'batch_number must be 1 or greater'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if user_type not in ['giver', 'receiver']:
+                return Response(
+                    {'error': 'user_type must be "giver" or "receiver"'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Get users who have given dots (distinct givers)
+            if user_type == 'giver':
+                all_users = User.objects.filter(
+                    dots_given_by__isnull=False
+                ).distinct().order_by('email')
+            else:  # receiver
+                all_users = User.objects.filter(
+                    dots_received_by__isnull=False
+                ).distinct().order_by('email')
+            
+            total_users = all_users.count()
+            total_batches = (total_users + batch_size - 1) // batch_size  # Ceiling division
+            
+            # Validate batch_number
+            if batch_number > total_batches:
+                return Response(
+                    {
+                        'error': f'batch_number {batch_number} exceeds total batches {total_batches}',
+                        'total_users': total_users,
+                        'total_batches': total_batches,
+                        'batch_size': batch_size
+                    },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Get users for this batch
+            start_index = (batch_number - 1) * batch_size
+            end_index = start_index + batch_size
+            batch_users = all_users[start_index:end_index]
+            
+            # Create response
+            response = HttpResponse(content_type='text/csv')
+            filename = f"legacy_dots_batch_{batch_number}_of_{total_batches}.csv"
+            response['Content-Disposition'] = f'attachment; filename="{filename}"'
+            
+            # Add batch info headers
+            response['X-Batch-Number'] = str(batch_number)
+            response['X-Total-Batches'] = str(total_batches)
+            response['X-Batch-Size'] = str(batch_size)
+            response['X-Total-Users'] = str(total_users)
+            response['X-Users-In-Batch'] = str(len(batch_users))
+            
+            writer = csv.writer(response)
+            
+            writer.writerow([
+                'dot_id', 'giver', 'receiver', 'is_active', 
+                'date', 'dot_type', 'attribute', 'comment'
+            ])
+            
+            # Get dots for users in this batch
+            if user_type == 'giver':
+                dots = DotsGiven.objects.filter(
+                    giver__in=batch_users
+                ).select_related(
+                    'giver', 'receiver'
+                ).prefetch_related(
+                    'details__label__category',
+                    'details__dot_type'
+                ).order_by('giver__email', 'created_at')
+            else:  # receiver
+                dots = DotsGiven.objects.filter(
+                    receiver__in=batch_users
+                ).select_related(
+                    'giver', 'receiver'
+                ).prefetch_related(
+                    'details__label__category',
+                    'details__dot_type'
+                ).order_by('receiver__email', 'created_at')
+            
+            current_user = None
+            dot_count = 0
+            
+            # Write data rows organized by user
+            for dot in dots:
+                target_user = dot.giver if user_type == 'giver' else dot.receiver
+                
+                # Get names
+                giver_name = f"{dot.giver.first_name} {dot.giver.last_name}".strip()
+                if not giver_name:
+                    giver_name = dot.giver.email.split('@')[0]
+                
+                receiver_name = f"{dot.receiver.first_name} {dot.receiver.last_name}".strip()
+                if not receiver_name:
+                    receiver_name = dot.receiver.email.split('@')[0]
+                
+                # Add separator when user changes
+                if current_user != target_user.email:
+                    if current_user is not None:
+                        writer.writerow(['', '', '', '', '', '', '', ''])
+                    
+                    current_user = target_user.email
+                    target_name = f"{target_user.first_name} {target_user.last_name}".strip() or target_user.email.split('@')[0]
+                    logger.info(f"Processing dots for {user_type}: {target_name}")
+                
+                # Format date
+                date_str = dot.created_at.strftime('%Y-%m-%dT%H:%M:%S')
+                
+                # Write one row per detail
+                for detail in dot.details.all():
+                    writer.writerow([
+                        dot.legacy_dot_id or '',
+                        giver_name,
+                        receiver_name,
+                        'TRUE' if dot.giver.is_active and dot.receiver.is_active else 'FALSE',
+                        date_str,
+                        detail.dot_type.type,
+                        detail.label.label,
+                        dot.comment or ''
+                    ])
+                    dot_count += 1
+            writer.writerow([
+                f'# Batch {batch_number} of {total_batches} | Users: {len(batch_users)} | Total Users: {total_users}'
+            ])
+            
+            logger.info(
+                f"Batch {batch_number}/{total_batches} downloaded: "
+                f"{len(batch_users)} users, {dot_count} dot details"
+            )
+            
+            return response
+            
+        except ValueError as e:
+            return Response(
+                {'error': 'Invalid parameter format', 'message': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        except Exception as e:
+            logger.error(f"Error downloading legacy dots CSV: {str(e)}", exc_info=True)
+            return Response(
+                {'error': 'Failed to generate CSV file', 'message': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
     def _get_or_create_user_from_name(self, name, is_active, results):
         """Get or create user from name with lexaeon.com email format"""

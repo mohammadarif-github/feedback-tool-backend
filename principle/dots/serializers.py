@@ -1,4 +1,5 @@
 import logging
+import uuid
 
 from rest_framework import serializers
 from user.models import User
@@ -145,7 +146,9 @@ class DotsGivenCreateSerializer(serializers.Serializer):
                 dots_given = DotsGiven.objects.create(
                     giver=request.user,
                     receiver=receiver,
-                    comment=validated_data.get('comment', '')
+                    comment=validated_data.get('comment', ''),
+                    legacy_dot_id=f"NEW-{uuid.uuid4()}"
+                    
                 )
                 
                 # Create DotsDetails for this specific dots_given

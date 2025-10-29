@@ -19,7 +19,7 @@ class DotsDetailsAdmin(admin.ModelAdmin):
     get_dot_comment.short_description = 'Comment'
 
 class DotsGivenAdmin(admin.ModelAdmin):
-    list_display = ('giver', 'receiver', 'comment', 'dot_quality', 'created_at')
+    list_display = ('legacy_dot_id', 'giver', 'receiver', 'comment', 'dot_quality', 'created_at')
     search_fields = ('giver__email', 'receiver__email')
     list_filter = ('dot_quality', 'giver', 'receiver')
 
