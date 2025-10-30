@@ -331,7 +331,7 @@ class DotsLabelSerializer(serializers.ModelSerializer):
 
 
 class DotQualityUpdateSerializer(serializers.Serializer):
-    dot_quality = serializers.ChoiceField(choices=[('bad', 'Bad'), ('excellent', 'Excellent')])
+    dot_quality = serializers.ChoiceField(choices=[('bad', 'Bad'), ('good', 'Good')])
 
 class DotsGivenUpdateSerializer(serializers.ModelSerializer):
     class Meta:

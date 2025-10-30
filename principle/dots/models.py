@@ -28,7 +28,7 @@ class DotType(models.Model):
 class DotsGiven(models.Model):
     DOT_QUALITY_CHOICES = [
         ('bad', 'Bad'),
-        ('excellent', 'Excellent'),
+        ('good', 'Good'),
     ]
     
     giver = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='dots_given_by')
