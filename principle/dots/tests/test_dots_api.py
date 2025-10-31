@@ -129,7 +129,7 @@ class DotsAPITests(APITestCase):
         url = reverse('give-dots')
         data = {
             'receiver_ids': [self.other_user.id],
-            'comment': 'Excellent work on the presentation!',
+            'comment': 'Good work on the presentation!',
             'details': [
                 {
                     'label_id': self.great_work_label.id,
@@ -153,7 +153,7 @@ class DotsAPITests(APITestCase):
         dots_data = response.data['recipients'][0]
         self.assertEqual(dots_data['giver_id'], self.regular_user.id)
         self.assertEqual(dots_data['receiver_id'], self.other_user.id)
-        self.assertEqual(dots_data['comment'], 'Excellent work on the presentation!')
+        self.assertEqual(dots_data['comment'], 'Good work on the presentation!')
         self.assertEqual(len(dots_data['details']), 2)
 
         # Verify dots were created in database
@@ -255,7 +255,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=self.regular_user)
         url = reverse('dots-edit', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'comment': 'Updated comment: Excellent work on the project!',
+            'comment': 'Updated comment: Good work on the project!',
             'details': [
                 {
                     'label_id': self.great_work_label.id,
@@ -270,11 +270,11 @@ class DotsAPITests(APITestCase):
         response = self.client.put(url, data, format='json')
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['comment'], 'Updated comment: Excellent work on the project!')
+        self.assertEqual(response.data['comment'], 'Updated comment: Good work on the project!')
         
         # Verify database update
         self.dots_given_1.refresh_from_db()
-        self.assertEqual(self.dots_given_1.comment, 'Updated comment: Excellent work on the project!')
+        self.assertEqual(self.dots_given_1.comment, 'Updated comment: Good work on the project!')
 
     def test_edit_dots_not_owner(self):
         """Test PUT /dots/<id>/edit/ - not the owner"""
@@ -1111,7 +1111,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=self.admin_user)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1120,7 +1120,7 @@ class DotsAPITests(APITestCase):
         
         # Verify database update
         self.dots_given_1.refresh_from_db()
-        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        self.assertEqual(self.dots_given_1.dot_quality, 'good')
         
     def test_update_dot_quality_success_bad_rating(self):
         """Test PUT /dots/{id}/quality/ - successful quality update with 'bad' rating"""
@@ -1150,22 +1150,12 @@ class DotsAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn('dot_quality', response.data)
         
-    def test_update_dot_quality_missing_field(self):
-        """Test PUT /dots/{id}/quality/ - missing dot_quality field"""
-        self.client.force_authenticate(user=self.admin_user)
-        url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
-        data = {}
-        response = self.client.put(url, data, format='json')
-        
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn('dot_quality', response.data)
-        
     def test_update_dot_quality_non_admin_forbidden(self):
         """Test PUT /dots/{id}/quality/ - non-admin user forbidden"""
         self.client.force_authenticate(user=self.regular_user)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1175,7 +1165,7 @@ class DotsAPITests(APITestCase):
         """Test PUT /dots/{id}/quality/ - unauthenticated access"""
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1186,7 +1176,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=self.admin_user)
         url = reverse('dots-quality-update', kwargs={'pk': 99999})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1205,7 +1195,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=team_member)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1225,7 +1215,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=business_admin)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1242,7 +1232,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=self.admin_user)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent'
+            'dot_quality': 'good'
         }
         response = self.client.put(url, data, format='json')
         
@@ -1254,20 +1244,20 @@ class DotsAPITests(APITestCase):
         self.assertEqual(self.dots_given_1.created_at, original_created_at)
         self.assertEqual(self.dots_given_1.giver, original_giver)
         self.assertEqual(self.dots_given_1.receiver, original_receiver)
-        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        self.assertEqual(self.dots_given_1.dot_quality, 'good')
 
     def test_update_dot_quality_multiple_updates(self):
         """Test PUT /dots/{id}/quality/ - multiple quality updates on same dot"""
         self.client.force_authenticate(user=self.admin_user)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
-        
-        # First update to 'excellent'
-        data = {'dot_quality': 'excellent'}
+
+        # First update to 'good'
+        data = {'dot_quality': 'good'}
         response = self.client.put(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         
         self.dots_given_1.refresh_from_db()
-        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        self.assertEqual(self.dots_given_1.dot_quality, 'good')
         
         # Second update to 'bad'
         data = {'dot_quality': 'bad'}
@@ -1283,12 +1273,12 @@ class DotsAPITests(APITestCase):
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         
         # Test uppercase should fail
-        data = {'dot_quality': 'EXCELLENT'}
+        data = {'dot_quality': 'GOOD'}
         response = self.client.put(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         
         # Test mixed case should fail
-        data = {'dot_quality': 'Excellent'}
+        data = {'dot_quality': 'GooD'}
         response = self.client.put(url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
@@ -1297,7 +1287,7 @@ class DotsAPITests(APITestCase):
         self.client.force_authenticate(user=self.admin_user)
         url = reverse('dots-quality-update', kwargs={'pk': self.dots_given_1.id})
         data = {
-            'dot_quality': 'excellent',
+            'dot_quality': 'good',
             'comment': 'This should be ignored',
             'extra_field': 'This should also be ignored'
         }
@@ -1307,6 +1297,5 @@ class DotsAPITests(APITestCase):
         
         # Verify only dot_quality was updated, comment remains unchanged
         self.dots_given_1.refresh_from_db()
-        self.assertEqual(self.dots_given_1.dot_quality, 'excellent')
+        self.assertEqual(self.dots_given_1.dot_quality, 'good')
         self.assertEqual(self.dots_given_1.comment, 'Great job on the project!')
-        

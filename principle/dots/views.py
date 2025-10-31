@@ -272,8 +272,10 @@ class DotsQualityUpdateAPIView(APIView):
         
         serializer = DotQualityUpdateSerializer(data=request.data)
         if serializer.is_valid():
-            # Update the dot quality
-            dots_given.dot_quality = serializer.validated_data['dot_quality']
+            quality_value = serializer.validated_data.get('dot_quality')
+            
+            # Direct assignment - None is already handled properly
+            dots_given.dot_quality = quality_value
             dots_given.save()
             
             # Log admin action
