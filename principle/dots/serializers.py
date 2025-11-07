@@ -370,6 +370,10 @@ def validate_consecutive_dots_restriction(user, current_details):
     Validate that user hasn't given only thumbs_up/ok for 3 consecutive submissions.
     If they have, they must include a loop in the current submission to give thumbs_up.
     """
+    # Exclude admins from this restriction - admins can do anything
+    if user.role == 'admin':
+        return
+    
     # Get last 3 dots submitted by the user
     last_dots = DotsGiven.objects.filter(
         giver=user
