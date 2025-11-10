@@ -113,6 +113,15 @@ class Notification(models.Model):
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications', null=True, blank=True)
+    notification_type = models.CharField(
+        max_length=20,
+        choices=[
+            ('dot_received', 'Dot Received'),
+            ('dot_quality_updated', 'Dot Quality Updated')
+        ],
+        default='dot_received'
+    )
+    message = models.TextField(blank=True, null=True)  # Store the notification message
     
     class Meta:
         indexes = [
@@ -125,10 +134,17 @@ class Notification(models.Model):
 @receiver(post_save, sender=DotsGiven)
 def create_dot_notification(sender, instance, created, **kwargs):
     if created:
+        # Create message for dot received notification
+        giver = instance.giver
+        giver_name = f"{giver.first_name}".strip() or giver.email.split('@')[0]
+        message = f"{giver_name} dotted you"
+        
         Notification.objects.create(
             dots_given=instance,
             recipient=instance.receiver,
-            is_read=False
+            is_read=False,
+            notification_type='dot_received',
+            message=message
         )
         
 class BlacklistedAccessToken(models.Model):

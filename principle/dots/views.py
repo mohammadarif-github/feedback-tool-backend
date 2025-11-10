@@ -27,6 +27,8 @@ from user.models import User
 logger = logging.getLogger('api.business')
 performance_logger = logging.getLogger('api.performance')
 
+from user.models import Notification
+
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 from .serializers import (CSVUploadSerializer, DotQualityUpdateSerializer,
                           DotsCategorySerializer,
@@ -275,8 +277,28 @@ class DotsQualityUpdateAPIView(APIView):
             quality_value = serializer.validated_data.get('dot_quality')
             
             # Direct assignment - None is already handled properly
-            dots_given.dot_quality = quality_value
-            dots_given.save()
+            if dots_given.dot_quality != quality_value:
+                dots_given.dot_quality = quality_value
+                dots_given.save()
+                
+                # Get receiver name for the message
+                receiver = dots_given.receiver
+                receiver_name = f"{receiver.first_name} {receiver.last_name}".strip() or receiver.email.split('@')[0]
+                
+                # Create notification message based on the quality at this moment
+                if quality_value == 'good':
+                    message = f"Your dots to {receiver_name} were marked as good"
+                elif quality_value == 'bad':
+                    message = f"Your dots to {receiver_name} were marked as bad"
+                else:
+                    message = f"Your dots to {receiver_name} quality was updated"
+                
+                Notification.objects.create(
+                    dots_given=dots_given,
+                    recipient=dots_given.giver,
+                    notification_type='dot_quality_updated',
+                    message=message
+                )
             
             # Log admin action
             logger.info(f"Admin {request.user.email} updated dot quality for DotsGiven {pk} to {dots_given.dot_quality}")

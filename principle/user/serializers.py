@@ -262,7 +262,7 @@ class NotificationSerializer(serializers.ModelSerializer):
         model = Notification
         fields = (
             'id', 'message', 'time_ago', 'is_read', 
-            'giver_name', 'dot_counts'
+            'giver_name', 'dot_counts',
         )
     
     def get_giver_name(self, obj):
@@ -272,8 +272,21 @@ class NotificationSerializer(serializers.ModelSerializer):
         return "Unknown"
     
     def get_message(self, obj):
-        giver_name = self.get_giver_name(obj)
-        return f"{giver_name} dotted you"
+        # Use stored message if available (for new notifications)
+        if obj.message:
+            return obj.message
+            
+        # Fallback to dynamic generation (for old notifications)
+        if obj.notification_type == 'dot_quality_updated':
+            if obj.dots_given and obj.dots_given.receiver:
+                receiver = obj.dots_given.receiver
+                receiver_name = f"{receiver.first_name} {receiver.last_name}".strip() or receiver.email.split('@')[0]
+                quality = obj.dots_given.dot_quality
+                return f"Your dots to {receiver_name} were marked as {quality}"
+            return "Your dots quality was updated"
+        else:
+            giver_name = self.get_giver_name(obj)
+            return f"{giver_name} dotted you"
     
     def get_time_ago(self, obj):
         """Return human-readable time difference"""
@@ -319,6 +332,17 @@ class NotificationListSerializer(serializers.Serializer):
     """Response serializer for notification list"""
     unread_count = serializers.IntegerField()
     notifications = NotificationSerializer(many=True)
+    
+    def get_message(self, obj):
+        if obj.notification_type == 'dot_quality_updated':
+            quality = obj.dots_given.dot_quality
+            receiver_name = obj.dots_given.receiver.first_name
+            return f"Your dots to {receiver_name} were marked as {quality}"
+        else:
+            giver_name = obj.dots_given.giver.first_name
+            return f"{giver_name} dotted you"
+    
+    
 
 class MarkAllReadResponseSerializer(serializers.Serializer):
     """Response serializer for mark all as read"""
