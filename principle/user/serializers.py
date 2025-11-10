@@ -262,7 +262,7 @@ class NotificationSerializer(serializers.ModelSerializer):
         model = Notification
         fields = (
             'id', 'message', 'time_ago', 'is_read', 
-            'giver_name', 'dot_counts', 'notification_type'
+            'giver_name', 'dot_counts',
         )
     
     def get_giver_name(self, obj):
