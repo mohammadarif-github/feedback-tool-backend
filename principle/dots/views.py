@@ -1200,6 +1200,8 @@ class UserDotsReceivedDetailsView(APIView):
             receiver=user
         ).select_related('giver', 'receiver').prefetch_related(
             'details__label__category', 'details__dot_type'
+        ).exclude(
+            dot_quality='bad'
         ).order_by('-created_at')
         
         serializer = DotsTransactionDetailSerializer(dots_received, many=True)
@@ -1262,6 +1264,8 @@ class UserDotsReceivedDetailsPaginatedView(APIView):
             receiver=user
         ).select_related('giver', 'receiver').prefetch_related(
             'details__label__category', 'details__dot_type'
+        ).exclude(
+            dot_quality='bad'
         ).order_by('-created_at')
         
         paginator = StandardResultsSetPagination()
