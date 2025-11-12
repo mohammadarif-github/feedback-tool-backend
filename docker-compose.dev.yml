@@ -1,0 +1,127 @@
+version: '3.8'
+
+services:
+  app:
+    image: "pato102584/feedback-tool:${APP_VERSION}"
+    restart: always
+    volumes:
+      - static-data-dev:/vol/web
+      - /srv/principle-logs-dev:/var/log
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALLOWED_HOSTS=${ALLOWED_HOSTS}
+      - FRONTEND_URL=${FRONTEND_URL}
+      - POSTMARK_API_KEY=${POSTMARK_API_KEY}
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/admin/login/"]
+      interval: 2m
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - internal-dev
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    volumes:
+      - redis-data-dev:/data
+    networks:
+      - internal-dev
+
+  celery:
+    image: "pato102584/feedback-tool:${APP_VERSION}"
+    restart: always
+    volumes:
+      - /srv/principle-logs-dev:/var/log
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             sleep 5 &&
+             celery -A principle worker -l info"
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${SECRET_KEY}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+    networks:
+      - internal-dev
+
+  celery-beat:
+    image: "pato102584/feedback-tool:${APP_VERSION}"
+    restart: always
+    volumes:
+      - /srv/principle-logs-dev:/var/log
+    command: >
+      sh -c "python manage.py wait_for_db &&
+             sleep 10 &&
+             celery -A principle beat -l info --scheduler django_celery_beat.schedulers:DatabaseScheduler"
+    environment:
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_NAME=${DB_NAME}
+      - DB_USER=${DB_USER}
+      - DB_PASS=${DB_PASS}
+      - SECRET_KEY=${SECRET_KEY}
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+    networks:
+      - internal-dev
+
+  db:
+    image: postgres:15-alpine
+    restart: always
+    volumes:
+      - postgres-data-dev:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=${DB_NAME}
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASS}
+    networks:
+      - internal-dev
+
+  proxy:
+    build:
+      context: ./proxy
+    restart: always
+    depends_on:
+      - app
+    environment:
+      - LISTEN_PORT=9000
+      - APP_HOST=app
+      - APP_PORT=9000
+    ports:
+      - 8087:9000
+    volumes:
+      - static-data-dev:/vol/web/static
+    networks:
+      - internal-dev
+
+volumes:
+  postgres-data-dev:
+  static-data-dev:
+  redis-data-dev:
+
+networks:
+  internal-dev:
+    driver: bridge
