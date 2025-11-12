@@ -96,7 +96,7 @@ jobs:
               cd /home/naima/internal-feedback-tool-be-dev
               echo "Pulling github code..."
               git pull origin develop || echo "Git pull failed"
-              sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}/" .env
+              sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}-dev/" .env
               echo "Pulling image..."
               docker-compose -f docker-compose.dev.yml pull app || echo "Pull failed"
               echo "Bringing containers up..."
