@@ -83,23 +83,28 @@ jobs:
           
             if [ "${{ github.ref_name }}" = "main" ]; then
               cd /home/naima/internal-feedback-tool-be
-
               echo "Pulling github code..."
               git pull origin main || echo "Git pull failed"
-
-              # Update version in .env
               sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}/" .env
-
               echo "Pulling image..."
               docker-compose -f docker-compose.prod.yml pull app || echo "Pull failed"
-
               echo "Bringing containers up..."
               docker-compose -f docker-compose.prod.yml up -d || echo "Up failed"
-
               echo "Production deployment completed successfully."
 
+            elif [ "${{ github.ref_name }}" = "develop" ]; then
+              cd /home/naima/internal-feedback-tool-be-dev
+              echo "Pulling github code..."
+              git pull origin develop || echo "Git pull failed"
+              sed -i "s/^APP_VERSION=.*/APP_VERSION=${{ needs.build-and-push.outputs.image_version }}/" .env
+              echo "Pulling image..."
+              docker-compose -f docker-compose.dev.yml pull app || echo "Pull failed"
+              echo "Bringing containers up..."
+              docker-compose -f docker-compose.dev.yml up -d || echo "Up failed"
+              echo "Develop deployment completed successfully."
+
             else
-              echo "This action is only configured for main or develop."
+              echo "Branch not configured for deployment."
               exit 0
             fi
           EOF

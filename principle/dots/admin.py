@@ -21,7 +21,7 @@ class DotsDetailsAdmin(admin.ModelAdmin):
 class DotsGivenAdmin(admin.ModelAdmin):
     list_display = ('dot_id', 'giver', 'receiver', 'comment', 'dot_quality', 'created_at')
     search_fields = ('giver__email', 'receiver__email')
-    list_filter = ('dot_quality', 'giver', 'receiver')
+    list_filter = ('giver', 'receiver')
     
     def dot_id(self, obj):
         return obj.legacy_dot_id
