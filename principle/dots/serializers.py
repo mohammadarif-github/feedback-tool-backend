@@ -1,7 +1,6 @@
 import logging
 import uuid
 
-from django.utils import timezone
 from rest_framework import serializers
 from user.models import User
 from user.serializers import clean_label_field
@@ -414,16 +413,3 @@ def validate_consecutive_dots_restriction(user, current_details):
                 "You have given only thumbs_up/ok feedback in your last 3 submissions. "
                 "You must include at least one 'loop' feedback before giving more dots."
             )
-            
-class DotActivitySerializer(serializers.ModelSerializer):
-    days_since_last_dot = serializers.SerializerMethodField()
-    
-    class Meta:
-        model = User
-        fields = ['id', 'email', 'first_name', 'last_name', 'days_since_last_dot']
-    
-    def get_days_since_last_dot(self, obj):
-        if obj.last_dots_given:
-            delta = timezone.now() - obj.last_dots_given
-            return delta.days
-        return None
