@@ -20,8 +20,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:3000/reset-password')
-
-BREVO_API_KEY = os.environ.get('BREVO_API_KEY')
+DEFAULT_FROM_NAME = 'Lexaeon Dots'
+POSTMARK_API_KEY = os.environ.get('POSTMARK_API_KEY')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL')
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -33,6 +33,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get('SECRET_KEY', 'changeme')
+if not SECRET_KEY:
+    raise ValueError("SECRET_KEY environment variable must be set")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = bool(int(os.environ.get('DEBUG', 1)))
@@ -123,7 +125,8 @@ else:
     CORS_ALLOWED_ORIGINS = [
         'http://localhost:3000',
         'http://82.197.94.179',
-        'https://dot-app.patoexpectsspeed.com'
+        'https://dot-app.patoexpectsspeed.com',
+        'https://dot-app-dev.patoexpectsspeed.com',
     ]
 
 # CSRF Protection - Should also be environment-based
@@ -134,12 +137,15 @@ if DEBUG:
         'http://localhost:5173',      
         'http://127.0.0.1:3000',
         'http://82.197.94.179',
-        'https://dot-app.patoexpectsspeed.com'
+        'https://dot-app.patoexpectsspeed.com',
+        'https://dot-app-dev.patoexpectsspeed.com',
+        
     ]
 else:
     # Production: Only production domains
     CSRF_TRUSTED_ORIGINS = [
-        'https://dot-app.patoexpectsspeed.com'
+        'https://dot-app.patoexpectsspeed.com',
+        'https://dot-app-dev.patoexpectsspeed.com',
     ]
 
 # Cookie Security Settings (Always Active)
@@ -149,7 +155,7 @@ SESSION_COOKIE_AGE = 3600           # Session expires after 1 hour of inactivity
 SESSION_SAVE_EVERY_REQUEST = True
 
 CSRF_COOKIE_HTTPONLY = True         # Prevents JavaScript access to CSRF tokens
-CSRF_COOKIE_SAMESITE = None        # Same-site policy for CSRF cookies
+CSRF_COOKIE_SAMESITE = 'Lax'        # Same-site policy for CSRF cookies
 CSRF_COOKIE_AGE = 3600              # CSRF token expires after 1 hour
 CSRF_USE_SESSIONS = False           # Use cookies for CSRF tokens (better for APIs)
 CSRF_COOKIE_NAME = 'csrftoken'      # Standard CSRF cookie name
@@ -272,6 +278,12 @@ CACHES = {
     }
 }
 
+REDIS_CONFIG = {
+    'MAXMEMORY_POLICY': os.environ.get('REDIS_MAXMEMORY_POLICY', 'allkeys-lru'),
+    'SAVE_ENABLED': os.environ.get('REDIS_SAVE_ENABLED', 'True').lower() == 'true',
+    'AOF_ENABLED': os.environ.get('REDIS_AOF_ENABLED', 'True').lower() == 'true',
+}
+
 # Use Redis for sessions
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
@@ -381,6 +393,21 @@ LOGGING = {
         'api.database': {
             'handlers': ['console'],
             'level': 'INFO',
+            'propagate': False,
+        },
+        'api.performance': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'api.audit': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.request': {
+            'handlers': ['console'],
+            'level': 'WARNING',
             'propagate': False,
         },
     },
