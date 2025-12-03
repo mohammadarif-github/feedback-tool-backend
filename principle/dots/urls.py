@@ -1,10 +1,10 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import (AdminDashboardView, DotsCategoryCreateView,
-                    DotsCategoryDetailView, DotsCategoryWithLabelsView,
-                    DotsGivenUpdateAPIView, DotsLabelCreateView,
-                    DotsLabelDetailView, DotsLabelViewSet,
+from .views import (AdminDashboardReceivedView, AdminDashboardView,
+                    DotsCategoryCreateView, DotsCategoryDetailView,
+                    DotsCategoryWithLabelsView, DotsGivenUpdateAPIView,
+                    DotsLabelCreateView, DotsLabelDetailView, DotsLabelViewSet,
                     DotsQualityUpdateAPIView, GiveDotsView,
                     UserDotsGivenDetailsPaginatedView,
                     UserDotsGivenDetailsView,
@@ -34,4 +34,5 @@ urlpatterns = [
     path('admin/labels/', DotsLabelCreateView.as_view(), name='admin-labels-create'),
     path('admin/labels/<int:pk>/', DotsLabelDetailView.as_view(), name='admin-labels-detail'),
     path('admin/dots-given-dashboard/', AdminDashboardView.as_view(), name='admin-dots-given-dashboard'),
+    path('admin/dots-received-dashboard/', AdminDashboardReceivedView.as_view(), name='admin-dots-received-dashboard'),
 ]

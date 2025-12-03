@@ -1913,3 +1913,253 @@ class AdminDashboardView(APIView):
             'thumbs_up': format_feedback_data(top_thumbs_up),
             'loop': format_feedback_data(top_loop)
         }
+
+class AdminDashboardReceivedView(APIView):
+    """
+    Single endpoint that returns all dashboard data for received dots
+    """
+    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    
+    def get(self, request):
+        try:
+            data = {
+                'activity': self._get_activity_overview(),
+                'monthlyActivity': self._get_monthly_activity(),
+                'feedbackType': self._get_feedback_types(),
+            }
+            
+            return Response(data, status=status.HTTP_200_OK)
+        
+        except Exception as e:
+            return Response(
+                {'error': f'Error fetching dashboard data: {str(e)}'},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+    def _get_activity_overview(self):
+        """
+        Get employees who haven't received dots and who received dots recently
+        Returns format matching: { not_receiving_dots: [], receiving_dots: [] }
+        """
+        active_users = User.objects.filter(
+            is_active=True,
+            role__in=['team_member', 'manager', 'admin']
+        ).annotate(
+            last_dots_received=Max('dots_received_by__created_at')
+        )
+        
+        # Top 5 employees who haven't received dots in the longest time
+        # We use Coalesce to treat 'never received' (NULL) as 'date_joined'
+        longest_inactive = active_users.annotate(
+            last_activity=Coalesce('last_dots_received', 'date_joined')
+        ).order_by('last_activity')[:5]
+        
+        # Top 5 employees who received dots most recently
+        most_recent = active_users.filter(
+            last_dots_received__isnull=False
+        ).order_by('-last_dots_received')[:5]
+        
+        # Format data
+        not_receiving_dots = []
+        for user in longest_inactive:
+            days = None
+            reference_date = user.last_dots_received or user.date_joined
+            
+            if reference_date:
+                delta = timezone.now() - reference_date
+                days = delta.days
+            
+            not_receiving_dots.append({
+                'first_name': user.first_name or '',
+                'last_name': user.last_name or '',
+                'days': days
+            })
+        
+        receiving_dots = []
+        for user in most_recent:
+            days = None
+            if user.last_dots_received:
+                delta = timezone.now() - user.last_dots_received
+                days = delta.days
+            
+            receiving_dots.append({
+                'first_name': user.first_name or '',
+                'last_name': user.last_name or '',
+                'days': days
+            })
+        
+        return {
+            'not_receiving_dots': not_receiving_dots,
+            'receiving_dots': receiving_dots
+        }
+
+    def _get_monthly_activity(self):
+        """
+        Get employees with fewest and most dots received per month (average over actual active period)
+        Returns format matching: { fewerDotReceivers: [], mostDotReceivers: [] }
+        """
+        one_year_ago = timezone.now() - timedelta(days=365)
+        now = timezone.now()
+        
+        # Single query with annotation
+        active_users = User.objects.filter(
+            is_active=True,
+            role__in=['team_member', 'manager', 'admin']
+        ).annotate(
+            total_dots_year=Count(
+                'dots_received_by__details',
+                filter=models.Q(dots_received_by__created_at__gte=one_year_ago)
+            )
+        )
+        
+        user_stats = []
+        for user in active_users:
+            # Calculate actual months active
+            start_date = max(user.date_joined, one_year_ago) if user.date_joined else one_year_ago
+            
+            months_active = relativedelta(now, start_date).months + \
+                          (relativedelta(now, start_date).years * 12)
+            
+            months_active = max(months_active, 1)
+            
+            total_dots = user.total_dots_year
+            
+            avg_per_month = total_dots / months_active if months_active > 0 else 0
+            
+            user_stats.append({
+                'first_name': user.first_name or '',
+                'last_name': user.last_name or '',
+                'dots_received': math.ceil(avg_per_month),
+                'total_dots': total_dots
+            })
+        
+        # Sort for fewest and most
+        fewest_receivers = sorted(user_stats, key=lambda x: x['dots_received'])[:5]
+        most_receivers = sorted(user_stats, key=lambda x: x['dots_received'], reverse=True)[:5]
+        
+        fewerDotReceivers = [{
+            'first_name': stat['first_name'],
+            'last_name': stat['last_name'],
+            'dots_received': stat['dots_received']
+        } for stat in fewest_receivers]
+        
+        mostDotReceivers = [{
+            'first_name': stat['first_name'],
+            'last_name': stat['last_name'],
+            'dots_received': stat['dots_received']
+        } for stat in most_receivers]
+        
+        return {
+            'fewerDotReceivers': fewerDotReceivers,
+            'mostDotReceivers': mostDotReceivers
+        }
+
+    def _get_feedback_types(self):
+        """
+        Get top 5 thumbs_up receivers and top 5 loop receivers with percentage breakdown
+        Returns format: { thumbs_up: [], loop: [] }
+        """
+        try:
+            thumbs_up_type = DotType.objects.get(type='thumbs_up')
+            loop_type = DotType.objects.get(type='loop')
+            ok_type = DotType.objects.get(type='ok')
+        except DotType.DoesNotExist:
+            return {
+                'thumbs_up': [],
+                'loop': []
+            }
+        
+        active_users = User.objects.filter(
+            is_active=True,
+            role__in=['team_member', 'manager', 'admin']
+        )
+        
+        # Annotate users with counts for each type
+        users_with_stats = active_users.annotate(
+            thumbs_up_count=Count(
+                'dots_received_by__details',
+                filter=models.Q(dots_received_by__details__dot_type=thumbs_up_type)
+            ),
+            loop_count=Count(
+                'dots_received_by__details',
+                filter=models.Q(dots_received_by__details__dot_type=loop_type)
+            ),
+            ok_count=Count(
+                'dots_received_by__details',
+                filter=models.Q(dots_received_by__details__dot_type=ok_type)
+            ),
+            total_dots=Count('dots_received_by__details')
+        ).filter(total_dots__gt=0)
+        
+        # Top 5 thumbs up receivers
+        top_thumbs_up = users_with_stats.order_by('-thumbs_up_count')[:5]
+        
+        # Top 5 loop receivers
+        top_loop = users_with_stats.order_by('-loop_count')[:5]
+        
+        # Format data with percentage breakdown
+        def format_feedback_data(users):
+            result = []
+            for user in users:
+                thumbs_up_count = user.thumbs_up_count
+                loop_count = user.loop_count
+                ok_count = user.ok_count
+                total = user.total_dots
+                
+                if total > 0:
+                    # Calculate raw percentages
+                    raw_thumbs = (thumbs_up_count / total) * 100
+                    raw_loop = (loop_count / total) * 100
+                    raw_ok = (ok_count / total) * 100
+                    
+                    # Get integer parts
+                    thumbs_int = int(raw_thumbs)
+                    loop_int = int(raw_loop)
+                    ok_int = int(raw_ok)
+                    
+                    # Calculate remainders
+                    thumbs_rem = raw_thumbs - thumbs_int
+                    loop_rem = raw_loop - loop_int
+                    ok_rem = raw_ok - ok_int
+                    
+                    # Calculate sum of integer parts and difference from 100
+                    current_sum = thumbs_int + loop_int + ok_int
+                    diff = 100 - current_sum
+                    
+                    # Distribute difference to largest remainders
+                    remainders = [
+                        ('thumbs', thumbs_rem),
+                        ('loop', loop_rem),
+                        ('ok', ok_rem)
+                    ]
+                    # Sort by remainder descending
+                    remainders.sort(key=lambda x: x[1], reverse=True)
+                    
+                    # Add 1 to the top 'diff' items
+                    adjustments = {'thumbs': 0, 'loop': 0, 'ok': 0}
+                    for i in range(diff):
+                        key = remainders[i][0]
+                        adjustments[key] = 1
+                        
+                    thumbs_up_percentage = thumbs_int + adjustments['thumbs']
+                    loop_percentage = loop_int + adjustments['loop']
+                    ok_percentage = ok_int + adjustments['ok']
+                else:
+                    thumbs_up_percentage = 0
+                    loop_percentage = 0
+                    ok_percentage = 0
+                
+                result.append({
+                    'first_name': user.first_name or '',
+                    'last_name': user.last_name or '',
+                    'thumbs_up_percentage': thumbs_up_percentage,
+                    'loop_percentage': loop_percentage,
+                    'ok_percentage': ok_percentage,
+                    'total_dots': total
+                })
+            return result
+        
+        return {
+            'thumbs_up': format_feedback_data(top_thumbs_up),
+            'loop': format_feedback_data(top_loop)
+        }
