@@ -8,6 +8,7 @@ import pandas as pd
 from core.authentication import AdminSessionAuthentication
 from core.pagination import StandardResultsSetPagination
 from core.permissions import IsAdminUser, IsBusinessAdmin
+from dateutil.relativedelta import relativedelta
 from django.db import models, transaction
 from django.db.models import Count, Max, Prefetch
 from django.db.models.functions import Coalesce, TruncMonth
@@ -1673,8 +1674,6 @@ class AdminDashboardView(APIView):
         )
         
         # Top 5 employees who haven't given dots in the longest time
-        # We use Coalesce to treat 'never given' (NULL) as 'date_joined'
-        # Sorting by date ASC gives us the oldest dates (longest time ago) first
         longest_inactive = active_users.annotate(
             last_activity=Coalesce('last_dots_given', 'date_joined')
         ).order_by('last_activity')[:5]
@@ -1688,7 +1687,6 @@ class AdminDashboardView(APIView):
         not_giving_dots = []
         for user in longest_inactive:
             days = None
-            # Use the same logic as sorting: prefer last_dots_given, fallback to date_joined
             reference_date = user.last_dots_given or user.date_joined
             
             if reference_date:
@@ -1721,39 +1719,58 @@ class AdminDashboardView(APIView):
     
     def _get_monthly_activity(self):
         """
-        Get employees with fewest and most dots per month (average over 1 year)
+        Get employees with fewest and most dots per month (average over actual active period)
         Returns format matching: { fewerDotGivers: [], mostDotGivers: [] }
+        
+        FIX #1: Calculate actual months active instead of fixed 12 months
+        FIX #3: Use single annotated query instead of N+1 queries
         """
         one_year_ago = timezone.now() - timedelta(days=365)
+        now = timezone.now()
         
+        # Single query with annotation - FIXES N+1 PROBLEM
         active_users = User.objects.filter(
             is_active=True,
             role__in=['team_member', 'manager', 'admin']
+        ).annotate(
+            total_dots_year=Count(
+                'dots_given_by__details',
+                filter=models.Q(dots_given_by__created_at__gte=one_year_ago)
+            )
         )
         
         user_stats = []
         for user in active_users:
-            # Get dots given in the last year
-            total_dots = DotsDetails.objects.filter(
-                dot__giver=user,
-                dot__created_at__gte=one_year_ago
-            ).count()
+            # Calculate actual months active - FIXES DIVISOR PROBLEM
+            # Start date is the later of: one_year_ago or user.date_joined
+            start_date = max(user.date_joined, one_year_ago) if user.date_joined else one_year_ago
             
-            # Average over 12 months
-            avg_per_month = total_dots / 12 if total_dots > 0 else 0
+            # Calculate months between start_date and now
+            months_active = relativedelta(now, start_date).months + \
+                          (relativedelta(now, start_date).years * 12)
+            
+            # Ensure at least 1 month to avoid division by zero
+            months_active = max(months_active, 1)
+            
+            # Use the already-annotated total_dots_year
+            total_dots = user.total_dots_year
+            
+            # Calculate average per month based on actual active time
+            avg_per_month = total_dots / months_active if months_active > 0 else 0
             
             user_stats.append({
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'dots_given': math.ceil(avg_per_month),
-                'total_dots': total_dots
+                'total_dots': total_dots,
+                'months_active': months_active  # For debugging if needed
             })
         
         # Sort for fewest and most
         fewest_givers = sorted(user_stats, key=lambda x: x['dots_given'])[:5]
         most_givers = sorted(user_stats, key=lambda x: x['dots_given'], reverse=True)[:5]
         
-        # Format to match frontend expectations (remove total_dots from response)
+        # Format to match frontend expectations
         fewerDotGivers = [{
             'first_name': stat['first_name'],
             'last_name': stat['last_name'],
@@ -1775,7 +1792,8 @@ class AdminDashboardView(APIView):
         """
         Get top 5 thumbs_up givers and top 5 loop givers with percentage breakdown
         Returns format: { thumbs_up: [], loop: [] }
-        Each person includes: first_name, last_name, thumbs_up_percentage, loop_percentage, ok_percentage, total_dots
+        
+        FIX #2: Handle negative diff when percentages sum to >100
         """
         try:
             thumbs_up_type = DotType.objects.get(type='thumbs_up')
@@ -1809,13 +1827,13 @@ class AdminDashboardView(APIView):
             total_dots=Count('dots_given_by__details')
         ).filter(total_dots__gt=0)
         
-        # Top 5 thumbs up givers (sorted by highest thumbs_up percentage)
+        # Top 5 thumbs up givers
         top_thumbs_up = users_with_stats.order_by('-thumbs_up_count')[:5]
         
-        # Top 5 loop givers (sorted by highest loop percentage)
+        # Top 5 loop givers
         top_loop = users_with_stats.order_by('-loop_count')[:5]
         
-        # Format data with percentage breakdown
+        # Format data with percentage breakdown - FIXED ROUNDING
         def format_feedback_data(users):
             result = []
             for user in users:
@@ -1830,7 +1848,7 @@ class AdminDashboardView(APIView):
                     raw_loop = (loop_count / total) * 100
                     raw_ok = (ok_count / total) * 100
                     
-                    # Get integer parts
+                    # Get integer parts (floor)
                     thumbs_int = int(raw_thumbs)
                     loop_int = int(raw_loop)
                     ok_int = int(raw_ok)
@@ -1840,28 +1858,42 @@ class AdminDashboardView(APIView):
                     loop_rem = raw_loop - loop_int
                     ok_rem = raw_ok - ok_int
                     
-                    # Calculate sum of integer parts and difference from 100
+                    # Calculate sum and difference from 100
                     current_sum = thumbs_int + loop_int + ok_int
                     diff = 100 - current_sum
                     
-                    # Distribute difference to largest remainders
+                    # Create list of (type, remainder) for adjustment
                     remainders = [
                         ('thumbs', thumbs_rem),
                         ('loop', loop_rem),
                         ('ok', ok_rem)
                     ]
-                    # Sort by remainder descending
+                    # Sort by remainder descending (largest first)
                     remainders.sort(key=lambda x: x[1], reverse=True)
                     
-                    # Add 1 to the top 'diff' items
-                    adjustments = {'thumbs': 0, 'loop': 0, 'ok': 0}
-                    for i in range(diff):
-                        key = remainders[i][0]
-                        adjustments[key] = 1
-                        
-                    thumbs_up_percentage = thumbs_int + adjustments['thumbs']
-                    loop_percentage = loop_int + adjustments['loop']
-                    ok_percentage = ok_int + adjustments['ok']
+                    # Initialize percentages
+                    adjustments = {'thumbs': thumbs_int, 'loop': loop_int, 'ok': ok_int}
+                    
+                    # FIXED: Handle both positive and negative diff
+                    if diff > 0:
+                        # Need to add - distribute to largest remainders
+                        for i in range(diff):
+                            key = remainders[i][0]
+                            adjustments[key] += 1
+                    elif diff < 0:
+                        # Need to subtract - take from largest remainders
+                        for i in range(abs(diff)):
+                            key = remainders[i][0]
+                            adjustments[key] -= 1
+                    # If diff == 0, no adjustment needed
+                    
+                    thumbs_up_percentage = adjustments['thumbs']
+                    loop_percentage = adjustments['loop']
+                    ok_percentage = adjustments['ok']
+                    
+                    # Safety check: ensure sum is exactly 100
+                    assert thumbs_up_percentage + loop_percentage + ok_percentage == 100, \
+                        f"Percentages don't sum to 100: {thumbs_up_percentage} + {loop_percentage} + {ok_percentage} = {thumbs_up_percentage + loop_percentage + ok_percentage}"
                 else:
                     thumbs_up_percentage = 0
                     loop_percentage = 0
@@ -1881,4 +1913,3 @@ class AdminDashboardView(APIView):
             'thumbs_up': format_feedback_data(top_thumbs_up),
             'loop': format_feedback_data(top_loop)
         }
-
