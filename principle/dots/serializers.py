@@ -3,7 +3,7 @@ import uuid
 
 from rest_framework import serializers
 from user.models import User
-from user.serializers import clean_label_field, clean_name_field
+from user.serializers import clean_label_field
 
 from .models import DotsCategory, DotsDetails, DotsGiven, DotsLabel, DotType
 
