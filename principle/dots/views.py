@@ -1949,28 +1949,25 @@ class AdminDashboardReceivedView(APIView):
             is_active=True,
             role__in=['team_member', 'manager']
         ).annotate(
-            real_last_dots_received=Max(
-                'dots_received_by__created_at',
-                filter=~models.Q(dots_received_by__dot_quality='bad')
-            )
+            last_dots_received=Max('dots_received_by__created_at')
         )
         
         # Top 5 employees who haven't received dots in the longest time
         # We use Coalesce to treat 'never received' (NULL) as 'date_joined'
         longest_inactive = active_users.annotate(
-            last_activity=Coalesce('real_last_dots_received', 'date_joined')
+            last_activity=Coalesce('last_dots_received', 'date_joined')
         ).order_by('last_activity')[:5]
         
         # Top 5 employees who received dots most recently
         most_recent = active_users.filter(
-            real_last_dots_received__isnull=False
-        ).order_by('-real_last_dots_received')[:5]
+            last_dots_received__isnull=False
+        ).order_by('-last_dots_received')[:5]
         
         # Format data
         not_receiving_dots = []
         for user in longest_inactive:
             days = None
-            reference_date = user.real_last_dots_received or user.date_joined
+            reference_date = user.last_dots_received or user.date_joined
             
             if reference_date:
                 delta = timezone.now() - reference_date
@@ -1985,8 +1982,8 @@ class AdminDashboardReceivedView(APIView):
         receiving_dots = []
         for user in most_recent:
             days = None
-            if user.real_last_dots_received:
-                delta = timezone.now() - user.real_last_dots_received
+            if user.last_dots_received:
+                delta = timezone.now() - user.last_dots_received
                 days = delta.days
             
             receiving_dots.append({
@@ -2015,7 +2012,7 @@ class AdminDashboardReceivedView(APIView):
         ).annotate(
             total_dots_year=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__created_at__gte=one_year_ago) & ~models.Q(dots_received_by__dot_quality='bad')
+                filter=models.Q(dots_received_by__created_at__gte=one_year_ago)
             )
         )
         
@@ -2085,20 +2082,17 @@ class AdminDashboardReceivedView(APIView):
         users_with_stats = active_users.annotate(
             thumbs_up_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=thumbs_up_type) & ~models.Q(dots_received_by__dot_quality='bad')
+                filter=models.Q(dots_received_by__details__dot_type=thumbs_up_type)
             ),
             loop_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=loop_type) & ~models.Q(dots_received_by__dot_quality='bad')
+                filter=models.Q(dots_received_by__details__dot_type=loop_type)
             ),
             ok_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=ok_type) & ~models.Q(dots_received_by__dot_quality='bad')
+                filter=models.Q(dots_received_by__details__dot_type=ok_type)
             ),
-            total_dots=Count(
-                'dots_received_by__details',
-                filter=~models.Q(dots_received_by__dot_quality='bad')
-            )
+            total_dots=Count('dots_received_by__details')
         ).filter(total_dots__gt=0)
         
         # Top 5 thumbs up receivers
