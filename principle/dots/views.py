@@ -1065,7 +1065,8 @@ class UserDotsSummaryView(APIView):
         
         # 3. Top givers with single query
         top_givers_data = DotsDetails.objects.filter(
-            dot__receiver=user
+            dot__receiver=user,
+            dot__giver__is_active=True
         ).select_related(
             'dot__giver'
         ).exclude(
@@ -1098,7 +1099,8 @@ class UserDotsSummaryView(APIView):
         
         # 4. Top receivers with single query
         top_receivers_data = DotsDetails.objects.filter(
-            dot__giver=user
+            dot__giver=user,
+            dot__receiver__is_active=True
         ).select_related(
             'dot__receiver'
         ).exclude(
@@ -1670,7 +1672,7 @@ class AdminDashboardView(APIView):
         """
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         )
         
         # Top 5 employees who haven't given dots in the longest time
@@ -1731,7 +1733,7 @@ class AdminDashboardView(APIView):
         # Single query with annotation - FIXES N+1 PROBLEM
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         ).annotate(
             total_dots_year=Count(
                 'dots_given_by__details',
@@ -1807,7 +1809,7 @@ class AdminDashboardView(APIView):
         
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         )
         
         # Annotate users with counts for each type
@@ -1943,7 +1945,7 @@ class AdminDashboardReceivedView(APIView):
         """
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         ).annotate(
             last_dots_received=Max('dots_received_by__created_at')
         )
@@ -2004,7 +2006,7 @@ class AdminDashboardReceivedView(APIView):
         # Single query with annotation
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         ).annotate(
             total_dots_year=Count(
                 'dots_received_by__details',
@@ -2071,7 +2073,7 @@ class AdminDashboardReceivedView(APIView):
         
         active_users = User.objects.filter(
             is_active=True,
-            role__in=['team_member', 'manager', 'admin']
+            role__in=['team_member', 'manager']
         )
         
         # Annotate users with counts for each type
