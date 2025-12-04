@@ -10,7 +10,8 @@ from core.pagination import StandardResultsSetPagination
 from core.permissions import IsAdminUser, IsBusinessAdmin
 from dateutil.relativedelta import relativedelta
 from django.db import models, transaction
-from django.db.models import Count, Max, Prefetch
+from django.db.models import (Count, ExpressionWrapper, F, FloatField, Max,
+                              Prefetch)
 from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
 from django.utils import timezone
@@ -1818,24 +1819,36 @@ class AdminDashboardView(APIView):
         users_with_stats = active_users.annotate(
             thumbs_up_count=Count(
                 'dots_given_by__details',
-                filter=models.Q(dots_given_by__details__dot_type=thumbs_up_type)
+                filter=models.Q(dots_given_by__details__dot_type=thumbs_up_type) & ~models.Q(dots_given_by__dot_quality='bad')
             ),
             loop_count=Count(
                 'dots_given_by__details',
-                filter=models.Q(dots_given_by__details__dot_type=loop_type)
+                filter=models.Q(dots_given_by__details__dot_type=loop_type) & ~models.Q(dots_given_by__dot_quality='bad')
             ),
             ok_count=Count(
                 'dots_given_by__details',
-                filter=models.Q(dots_given_by__details__dot_type=ok_type)
+                filter=models.Q(dots_given_by__details__dot_type=ok_type) & ~models.Q(dots_given_by__dot_quality='bad')
             ),
-            total_dots=Count('dots_given_by__details')
-        ).filter(total_dots__gt=0)
+            total_dots=Count(
+                'dots_given_by__details',
+                filter=~models.Q(dots_given_by__dot_quality='bad')
+            )
+        ).filter(total_dots__gt=0).annotate(
+            thumbs_up_pct=ExpressionWrapper(
+                F('thumbs_up_count') * 100.0 / F('total_dots'),
+                output_field=FloatField()
+            ),
+            loop_pct=ExpressionWrapper(
+                F('loop_count') * 100.0 / F('total_dots'),
+                output_field=FloatField()
+            )
+        )
         
         # Top 5 thumbs up givers
-        top_thumbs_up = users_with_stats.order_by('-thumbs_up_count')[:5]
+        top_thumbs_up = users_with_stats.order_by('-thumbs_up_pct', '-total_dots')[:5]
         
         # Top 5 loop givers
-        top_loop = users_with_stats.order_by('-loop_count')[:5]
+        top_loop = users_with_stats.order_by('-loop_pct', '-total_dots')[:5]
         
         # Format data with percentage breakdown - FIXED ROUNDING
         def format_feedback_data(users):
@@ -2082,24 +2095,36 @@ class AdminDashboardReceivedView(APIView):
         users_with_stats = active_users.annotate(
             thumbs_up_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=thumbs_up_type)
+                filter=models.Q(dots_received_by__details__dot_type=thumbs_up_type) & ~models.Q(dots_received_by__dot_quality='bad')
             ),
             loop_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=loop_type)
+                filter=models.Q(dots_received_by__details__dot_type=loop_type) & ~models.Q(dots_received_by__dot_quality='bad')
             ),
             ok_count=Count(
                 'dots_received_by__details',
-                filter=models.Q(dots_received_by__details__dot_type=ok_type)
+                filter=models.Q(dots_received_by__details__dot_type=ok_type) & ~models.Q(dots_received_by__dot_quality='bad')
             ),
-            total_dots=Count('dots_received_by__details')
-        ).filter(total_dots__gt=0)
+            total_dots=Count(
+                'dots_received_by__details',
+                filter=~models.Q(dots_received_by__dot_quality='bad')
+            )
+        ).filter(total_dots__gt=0).annotate(
+            thumbs_up_pct=ExpressionWrapper(
+                F('thumbs_up_count') * 100.0 / F('total_dots'),
+                output_field=FloatField()
+            ),
+            loop_pct=ExpressionWrapper(
+                F('loop_count') * 100.0 / F('total_dots'),
+                output_field=FloatField()
+            )
+        )
         
-        # Top 5 thumbs up receivers
-        top_thumbs_up = users_with_stats.order_by('-thumbs_up_count')[:5]
+        # Top 5 thumbs up receivers (by percentage)
+        top_thumbs_up = users_with_stats.order_by('-thumbs_up_pct', '-total_dots')[:5]
         
-        # Top 5 loop receivers
-        top_loop = users_with_stats.order_by('-loop_count')[:5]
+        # Top 5 loop receivers (by percentage)
+        top_loop = users_with_stats.order_by('-loop_pct', '-total_dots')[:5]
         
         # Format data with percentage breakdown
         def format_feedback_data(users):
