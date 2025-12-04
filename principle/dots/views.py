@@ -1673,23 +1673,25 @@ class AdminDashboardView(APIView):
         active_users = User.objects.filter(
             is_active=True,
             role__in=['team_member', 'manager']
+        ).annotate(
+            real_last_dots_given=Max('dots_given_by__created_at')
         )
         
         # Top 5 employees who haven't given dots in the longest time
         longest_inactive = active_users.annotate(
-            last_activity=Coalesce('last_dots_given', 'date_joined')
+            last_activity=Coalesce('real_last_dots_given', 'date_joined')
         ).order_by('last_activity')[:5]
         
         # Top 5 employees who gave dots most recently
         most_recent = active_users.filter(
-            last_dots_given__isnull=False
-        ).order_by('-last_dots_given')[:5]
+            real_last_dots_given__isnull=False
+        ).order_by('-real_last_dots_given')[:5]
         
         # Format data
         not_giving_dots = []
         for user in longest_inactive:
             days = None
-            reference_date = user.last_dots_given or user.date_joined
+            reference_date = user.real_last_dots_given or user.date_joined
             
             if reference_date:
                 delta = timezone.now() - reference_date
@@ -1704,8 +1706,8 @@ class AdminDashboardView(APIView):
         giving_dots = []
         for user in most_recent:
             days = None
-            if user.last_dots_given:
-                delta = timezone.now() - user.last_dots_given
+            if user.real_last_dots_given:
+                delta = timezone.now() - user.real_last_dots_given
                 days = delta.days
             
             giving_dots.append({
