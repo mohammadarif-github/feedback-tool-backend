@@ -10,8 +10,8 @@ from core.pagination import StandardResultsSetPagination
 from core.permissions import IsAdminUser, IsBusinessAdmin
 from dateutil.relativedelta import relativedelta
 from django.db import models, transaction
-from django.db.models import (Count, ExpressionWrapper, F, FloatField, Max,
-                              Prefetch)
+from django.db.models import (Case, Count, ExpressionWrapper, F, FloatField,
+                              Max, Prefetch, When)
 from django.db.models.functions import Coalesce, TruncMonth
 from django.http import HttpResponse
 from django.utils import timezone
@@ -1834,12 +1834,20 @@ class AdminDashboardView(APIView):
                 filter=~models.Q(dots_given_by__dot_quality='bad')
             )
         ).filter(total_dots__gt=0).annotate(
-            thumbs_up_pct=ExpressionWrapper(
-                F('thumbs_up_count') * 100.0 / F('total_dots'),
+            thumbs_up_pct=Case(
+                When(total_dots__gt=0, then=ExpressionWrapper(
+                    F('thumbs_up_count') * 100.0 / F('total_dots'),
+                    output_field=FloatField()
+                )),
+                default=0.0,
                 output_field=FloatField()
             ),
-            loop_pct=ExpressionWrapper(
-                F('loop_count') * 100.0 / F('total_dots'),
+            loop_pct=Case(
+                When(total_dots__gt=0, then=ExpressionWrapper(
+                    F('loop_count') * 100.0 / F('total_dots'),
+                    output_field=FloatField()
+                )),
+                default=0.0,
                 output_field=FloatField()
             )
         )
@@ -2110,12 +2118,20 @@ class AdminDashboardReceivedView(APIView):
                 filter=~models.Q(dots_received_by__dot_quality='bad')
             )
         ).filter(total_dots__gt=0).annotate(
-            thumbs_up_pct=ExpressionWrapper(
-                F('thumbs_up_count') * 100.0 / F('total_dots'),
+            thumbs_up_pct=Case(
+                When(total_dots__gt=0, then=ExpressionWrapper(
+                    F('thumbs_up_count') * 100.0 / F('total_dots'),
+                    output_field=FloatField()
+                )),
+                default=0.0,
                 output_field=FloatField()
             ),
-            loop_pct=ExpressionWrapper(
-                F('loop_count') * 100.0 / F('total_dots'),
+            loop_pct=Case(
+                When(total_dots__gt=0, then=ExpressionWrapper(
+                    F('loop_count') * 100.0 / F('total_dots'),
+                    output_field=FloatField()
+                )),
+                default=0.0,
                 output_field=FloatField()
             )
         )
