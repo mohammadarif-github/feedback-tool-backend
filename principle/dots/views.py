@@ -291,13 +291,17 @@ class DotsQualityUpdateAPIView(APIView):
                 receiver = dots_given.receiver
                 receiver_name = f"{receiver.first_name} {receiver.last_name}".strip() or receiver.email.split('@')[0]
                 
-                # Create notification message based on the quality at this moment
+                
+                
                 if quality_value == 'good':
-                    message = f"Your dots to {receiver_name} were marked as excellent"
+                    message = f"Your dots to {receiver_name} were marked as excellent."
+                    
                 elif quality_value == 'bad':
-                    message = f"Your dots to {receiver_name} were marked as bad"
+                    
+                    message = f"Your dots to {receiver_name} were marked as bad."
+                    
                 else:
-                    message = f"Your dots to {receiver_name} quality was updated"
+                    message = f"Your dots to {receiver_name} quality was updated."
                 
                 Notification.objects.create(
                     dots_given=dots_given,
