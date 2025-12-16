@@ -293,7 +293,7 @@ class DotsQualityUpdateAPIView(APIView):
                 
                 # Create notification message based on the quality at this moment
                 if quality_value == 'good':
-                    message = f"Your dots to {receiver_name} were marked as good"
+                    message = f"Your dots to {receiver_name} were marked as excellent"
                 elif quality_value == 'bad':
                     message = f"Your dots to {receiver_name} were marked as bad"
                 else:
