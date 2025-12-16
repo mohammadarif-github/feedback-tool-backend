@@ -1299,3 +1299,493 @@ class DotsAPITests(APITestCase):
         self.dots_given_1.refresh_from_db()
         self.assertEqual(self.dots_given_1.dot_quality, 'good')
         self.assertEqual(self.dots_given_1.comment, 'Great job on the project!')
+
+    # Admin Dots Received Dashboard API Tests
+    def test_admin_dots_received_dashboard_success(self):
+        """Test GET /admin/dots-received-dashboard/ - successful dashboard retrieval"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Check response structure
+        expected_fields = {'activity', 'monthlyActivity', 'feedbackType'}
+        self.assertEqual(set(response.data.keys()), expected_fields)
+        
+        # Check activity structure
+        activity = response.data['activity']
+        self.assertIn('not_receiving_dots', activity)
+        self.assertIn('receiving_dots', activity)
+        self.assertIsInstance(activity['not_receiving_dots'], list)
+        self.assertIsInstance(activity['receiving_dots'], list)
+        
+        # Check monthlyActivity structure
+        monthly = response.data['monthlyActivity']
+        self.assertIn('fewerDotReceivers', monthly)
+        self.assertIn('mostDotReceivers', monthly)
+        self.assertIsInstance(monthly['fewerDotReceivers'], list)
+        self.assertIsInstance(monthly['mostDotReceivers'], list)
+        
+        # Check feedbackType structure
+        feedback = response.data['feedbackType']
+        self.assertIn('thumbs_up', feedback)
+        self.assertIn('loop', feedback)
+        self.assertIsInstance(feedback['thumbs_up'], list)
+        self.assertIsInstance(feedback['loop'], list)
+
+    def test_admin_dots_received_dashboard_activity_structure(self):
+        """Test dashboard activity section has correct user structure"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        activity = response.data['activity']
+        
+        # Check not_receiving_dots user structure
+        if activity['not_receiving_dots']:
+            user = activity['not_receiving_dots'][0]
+            expected_fields = {'first_name', 'last_name', 'days'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            # days can be None or int
+            self.assertTrue(user['days'] is None or isinstance(user['days'], int))
+        
+        # Check receiving_dots user structure
+        if activity['receiving_dots']:
+            user = activity['receiving_dots'][0]
+            expected_fields = {'first_name', 'last_name', 'days'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            self.assertTrue(user['days'] is None or isinstance(user['days'], int))
+
+    def test_admin_dots_received_dashboard_monthly_activity_structure(self):
+        """Test dashboard monthly activity section has correct structure"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        monthly = response.data['monthlyActivity']
+        
+        # Check fewerDotReceivers structure
+        if monthly['fewerDotReceivers']:
+            user = monthly['fewerDotReceivers'][0]
+            expected_fields = {'first_name', 'last_name', 'dots_received'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            self.assertIsInstance(user['dots_received'], int)
+        
+        # Check mostDotReceivers structure
+        if monthly['mostDotReceivers']:
+            user = monthly['mostDotReceivers'][0]
+            expected_fields = {'first_name', 'last_name', 'dots_received'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            self.assertIsInstance(user['dots_received'], int)
+
+    def test_admin_dots_received_dashboard_feedback_type_structure(self):
+        """Test dashboard feedback type section has correct structure"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        feedback = response.data['feedbackType']
+        
+        # Check thumbs_up structure
+        if feedback['thumbs_up']:
+            user = feedback['thumbs_up'][0]
+            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            self.assertIsInstance(user['thumbs_up_percentage'], int)
+            self.assertIsInstance(user['loop_percentage'], int)
+            self.assertIsInstance(user['ok_percentage'], int)
+            self.assertIsInstance(user['total_dots'], int)
+            
+            # Verify percentages add up to 100
+            total_pct = user['thumbs_up_percentage'] + user['loop_percentage'] + user['ok_percentage']
+            self.assertEqual(total_pct, 100)
+        
+        # Check loop structure
+        if feedback['loop']:
+            user = feedback['loop'][0]
+            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots'}
+            self.assertEqual(set(user.keys()), expected_fields)
+            self.assertIsInstance(user['first_name'], str)
+            self.assertIsInstance(user['last_name'], str)
+            self.assertIsInstance(user['thumbs_up_percentage'], int)
+            self.assertIsInstance(user['loop_percentage'], int)
+            self.assertIsInstance(user['ok_percentage'], int)
+            self.assertIsInstance(user['total_dots'], int)
+            
+            # Verify percentages add up to 100
+            total_pct = user['thumbs_up_percentage'] + user['loop_percentage'] + user['ok_percentage']
+            self.assertEqual(total_pct, 100)
+
+    def test_admin_dots_received_dashboard_with_dot_data(self):
+        """Test dashboard with actual dot data"""
+        # Create additional users for testing
+        test_user_1 = User.objects.create_user(
+            email='testuser1@lexaeon.com',
+            password='TestPass123!', # nosec
+            first_name='Test',
+            last_name='User1',
+            role='team_member'
+        )
+        
+        test_user_2 = User.objects.create_user(
+            email='testuser2@lexaeon.com',
+            password='TestPass123!', # nosec
+            first_name='Test',
+            last_name='User2',
+            role='team_member'
+        )
+        
+        # Give dots to test_user_1 (should appear in receiving_dots)
+        dot_1 = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=test_user_1,
+            comment='Recent dot'
+        )
+        DotsDetails.objects.create(
+            dot=dot_1,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        # Give dots to test_user_2 with older timestamp
+        dot_2 = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=test_user_2,
+            comment='Older dot'
+        )
+        dot_2.created_at = timezone.now() - timedelta(days=30)
+        dot_2.save()
+        DotsDetails.objects.create(
+            dot=dot_2,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify test_user_1 appears in receiving_dots (recent receiver)
+        receiving_dots = response.data['activity']['receiving_dots']
+        receiving_names = [(u['first_name'], u['last_name']) for u in receiving_dots]
+        self.assertIn(('Test', 'User1'), receiving_names)
+
+    def test_admin_dots_received_dashboard_only_active_users(self):
+        """Test dashboard only includes active users"""
+        # Create inactive user
+        inactive_user = User.objects.create_user(
+            email='inactive@lexaeon.com',
+            password='TestPass123!', # nosec
+            first_name='Inactive',
+            last_name='User',
+            role='team_member',
+            is_active=False
+        )
+        
+        # Give dots to inactive user
+        dot = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=inactive_user,
+            comment='Dot to inactive user'
+        )
+        DotsDetails.objects.create(
+            dot=dot,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify inactive user is not in any results
+        activity = response.data['activity']
+        all_users = activity['not_receiving_dots'] + activity['receiving_dots']
+        user_names = [(u['first_name'], u['last_name']) for u in all_users]
+        self.assertNotIn(('Inactive', 'User'), user_names)
+
+    def test_admin_dots_received_dashboard_excludes_bad_quality_dots(self):
+        """Test dashboard excludes dots with 'bad' quality"""
+        # Create user and give them good and bad quality dots
+        test_user = User.objects.create_user(
+            email='qualitytest@lexaeon.com',
+            password='TestPass123!', # nosec
+            first_name='Quality',
+            last_name='Test',
+            role='team_member'
+        )
+        
+        # Give good quality dots
+        good_dot = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=test_user,
+            comment='Good dot',
+            dot_quality='good'
+        )
+        DotsDetails.objects.create(
+            dot=good_dot,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        # Give bad quality dots (should be excluded)
+        bad_dot = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=test_user,
+            comment='Bad dot',
+            dot_quality='bad'
+        )
+        DotsDetails.objects.create(
+            dot=bad_dot,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        DotsDetails.objects.create(
+            dot=bad_dot,
+            label=self.team_player_label,
+            dot_type=self.loop_type
+        )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Find the test user in feedback type results
+        feedback = response.data['feedbackType']
+        all_feedback_users = feedback['thumbs_up'] + feedback['loop']
+        
+        test_user_data = None
+        for user_data in all_feedback_users:
+            if user_data['first_name'] == 'Quality' and user_data['last_name'] == 'Test':
+                test_user_data = user_data
+                break
+        
+        # If user appears, verify only good dots are counted (1 dot, not 3)
+        if test_user_data:
+            self.assertEqual(test_user_data['total_dots'], 1)
+
+    def test_admin_dots_received_dashboard_forbidden_non_admin(self):
+        """Test GET /admin/dots-received-dashboard/ - non-admin forbidden"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_dots_received_dashboard_unauthenticated(self):
+        """Test GET /admin/dots-received-dashboard/ - unauthenticated access"""
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_admin_dots_received_dashboard_max_five_results(self):
+        """Test dashboard returns maximum 5 users in each category"""
+        # Create 10 users and give them dots with varying amounts
+        for i in range(10):
+            user = User.objects.create_user(
+                email=f'testuser{i}@lexaeon.com',
+                password='TestPass123!', # nosec
+                first_name=f'Test{i}',
+                last_name=f'User{i}',
+                role='team_member'
+            )
+            
+            # Give varying amounts of dots
+            for j in range(i + 1):
+                dot = DotsGiven.objects.create(
+                    giver=self.regular_user,
+                    receiver=user,
+                    comment=f'Dot {j}'
+                )
+                DotsDetails.objects.create(
+                    dot=dot,
+                    label=self.great_work_label,
+                    dot_type=self.thumbs_up_type
+                )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Check that each list has maximum 5 entries
+        activity = response.data['activity']
+        self.assertLessEqual(len(activity['not_receiving_dots']), 5)
+        self.assertLessEqual(len(activity['receiving_dots']), 5)
+        
+        monthly = response.data['monthlyActivity']
+        self.assertLessEqual(len(monthly['fewerDotReceivers']), 5)
+        self.assertLessEqual(len(monthly['mostDotReceivers']), 5)
+        
+        feedback = response.data['feedbackType']
+        self.assertLessEqual(len(feedback['thumbs_up']), 5)
+        self.assertLessEqual(len(feedback['loop']), 5)
+
+    def test_admin_dots_received_dashboard_manager_role_included(self):
+        """Test dashboard includes users with manager role"""
+        # Create manager user
+        manager_user = User.objects.create_user(
+            email='manager@lexaeon.com',
+            password='ManagerPass123!', # nosec
+            first_name='Manager',
+            last_name='User',
+            role='manager'
+        )
+        
+        # Give dots to manager
+        dot = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=manager_user,
+            comment='Dot to manager'
+        )
+        DotsDetails.objects.create(
+            dot=dot,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify manager appears in results
+        activity = response.data['activity']
+        all_users = activity['not_receiving_dots'] + activity['receiving_dots']
+        user_names = [(u['first_name'], u['last_name']) for u in all_users]
+        self.assertIn(('Manager', 'User'), user_names)
+
+    def test_admin_dots_received_dashboard_admin_role_excluded(self):
+        """Test dashboard excludes users with admin role"""
+        # Give dots to admin user
+        dot = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=self.admin_user,
+            comment='Dot to admin'
+        )
+        DotsDetails.objects.create(
+            dot=dot,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-received-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Verify admin user doesn't appear in any results
+        activity = response.data['activity']
+        all_users = activity['not_receiving_dots'] + activity['receiving_dots']
+        user_names = [(u['first_name'], u['last_name']) for u in all_users]
+        self.assertNotIn(('Admin', 'User'), user_names)
+
+    # Admin Dots Given Dashboard API Tests
+    def test_admin_dots_given_dashboard_success(self):
+        """Test GET /admin/dots-given-dashboard/ - successful retrieval"""
+        self.client.force_authenticate(user=self.admin_user)
+        url = reverse('admin-dots-given-dashboard')
+        
+        # Create some more dots to populate the dashboard
+        # Regular user gives another dot
+        dot2 = DotsGiven.objects.create(
+            giver=self.regular_user,
+            receiver=self.other_user,
+            comment='Another dot'
+        )
+        DotsDetails.objects.create(
+            dot=dot2,
+            label=self.great_work_label,
+            dot_type=self.thumbs_up_type
+        )
+        
+        # Other user gives a dot (so they appear in giving lists)
+        dot3 = DotsGiven.objects.create(
+            giver=self.other_user,
+            receiver=self.regular_user,
+            comment='Back at you'
+        )
+        DotsDetails.objects.create(
+            dot=dot3,
+            label=self.team_player_label,
+            dot_type=self.loop_type
+        )
+        
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        
+        # Check top-level structure
+        expected_keys = {'activity', 'monthlyActivity', 'feedbackType'}
+        self.assertEqual(set(response.data.keys()), expected_keys)
+        
+        # Check activity structure
+        activity = response.data['activity']
+        self.assertIn('not_giving_dots', activity)
+        self.assertIn('giving_dots', activity)
+        self.assertIsInstance(activity['not_giving_dots'], list)
+        self.assertIsInstance(activity['giving_dots'], list)
+        
+        # Check monthlyActivity structure
+        monthly = response.data['monthlyActivity']
+        self.assertIn('fewerDotGivers', monthly)
+        self.assertIn('mostDotGivers', monthly)
+        self.assertIsInstance(monthly['fewerDotGivers'], list)
+        self.assertIsInstance(monthly['mostDotGivers'], list)
+        
+        # Check feedbackType structure
+        feedback = response.data['feedbackType']
+        self.assertIn('thumbs_up', feedback)
+        self.assertIn('loop', feedback)
+        self.assertIsInstance(feedback['thumbs_up'], list)
+        self.assertIsInstance(feedback['loop'], list)
+        
+        # Verify content - regular_user should be in giving_dots
+        giving_names = [u['first_name'] for u in activity['giving_dots']]
+        self.assertIn(self.regular_user.first_name, giving_names)
+        
+        # Verify content - receiver_user (who hasn't given dots) should be in not_giving_dots
+        not_giving_names = [u['first_name'] for u in activity['not_giving_dots']]
+        self.assertIn(self.receiver_user.first_name, not_giving_names)
+
+    def test_admin_dots_given_dashboard_forbidden(self):
+        """Test GET /admin/dots-given-dashboard/ - non-admin forbidden"""
+        self.client.force_authenticate(user=self.regular_user)
+        url = reverse('admin-dots-given-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_dots_given_dashboard_unauthenticated(self):
+        """Test GET /admin/dots-given-dashboard/ - unauthenticated access"""
+        url = reverse('admin-dots-given-dashboard')
+        response = self.client.get(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
