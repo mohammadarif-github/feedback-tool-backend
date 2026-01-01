@@ -1347,7 +1347,7 @@ class DotsAPITests(APITestCase):
         # Check not_receiving_dots user structure
         if activity['not_receiving_dots']:
             user = activity['not_receiving_dots'][0]
-            expected_fields = {'first_name', 'last_name', 'days'}
+            expected_fields = {'first_name', 'last_name', 'days', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)
@@ -1357,7 +1357,7 @@ class DotsAPITests(APITestCase):
         # Check receiving_dots user structure
         if activity['receiving_dots']:
             user = activity['receiving_dots'][0]
-            expected_fields = {'first_name', 'last_name', 'days'}
+            expected_fields = {'first_name', 'last_name', 'days', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)
@@ -1376,7 +1376,7 @@ class DotsAPITests(APITestCase):
         # Check fewerDotReceivers structure
         if monthly['fewerDotReceivers']:
             user = monthly['fewerDotReceivers'][0]
-            expected_fields = {'first_name', 'last_name', 'dots_received'}
+            expected_fields = {'first_name', 'last_name', 'dots_received', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)
@@ -1385,7 +1385,7 @@ class DotsAPITests(APITestCase):
         # Check mostDotReceivers structure
         if monthly['mostDotReceivers']:
             user = monthly['mostDotReceivers'][0]
-            expected_fields = {'first_name', 'last_name', 'dots_received'}
+            expected_fields = {'first_name', 'last_name', 'dots_received', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)
@@ -1404,7 +1404,7 @@ class DotsAPITests(APITestCase):
         # Check thumbs_up structure
         if feedback['thumbs_up']:
             user = feedback['thumbs_up'][0]
-            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots'}
+            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)
@@ -1420,7 +1420,7 @@ class DotsAPITests(APITestCase):
         # Check loop structure
         if feedback['loop']:
             user = feedback['loop'][0]
-            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots'}
+            expected_fields = {'first_name', 'last_name', 'thumbs_up_percentage', 'loop_percentage', 'ok_percentage', 'total_dots', 'user_id'}
             self.assertEqual(set(user.keys()), expected_fields)
             self.assertIsInstance(user['first_name'], str)
             self.assertIsInstance(user['last_name'], str)

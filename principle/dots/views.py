@@ -1703,6 +1703,7 @@ class AdminDashboardView(APIView):
                 days = delta.days
             
             not_giving_dots.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'days': days
@@ -1716,6 +1717,7 @@ class AdminDashboardView(APIView):
                 days = delta.days
             
             giving_dots.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'days': days
@@ -1768,6 +1770,7 @@ class AdminDashboardView(APIView):
             avg_per_month = total_dots / months_active if months_active > 0 else 0
             
             user_stats.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'dots_given': math.ceil(avg_per_month),
@@ -1781,12 +1784,14 @@ class AdminDashboardView(APIView):
         
         # Format to match frontend expectations
         fewerDotGivers = [{
+            'user_id': stat['user_id'],
             'first_name': stat['first_name'],
             'last_name': stat['last_name'],
             'dots_given': stat['dots_given']
         } for stat in fewest_givers]
         
         mostDotGivers = [{
+            'user_id': stat['user_id'],
             'first_name': stat['first_name'],
             'last_name': stat['last_name'],
             'dots_given': stat['dots_given']
@@ -1929,6 +1934,7 @@ class AdminDashboardView(APIView):
                     ok_percentage = 0
                 
                 result.append({
+                    'user_id': user.id,
                     'first_name': user.first_name or '',
                     'last_name': user.last_name or '',
                     'thumbs_up_percentage': thumbs_up_percentage,
@@ -1999,6 +2005,7 @@ class AdminDashboardReceivedView(APIView):
                 days = delta.days
             
             not_receiving_dots.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'days': days
@@ -2012,6 +2019,7 @@ class AdminDashboardReceivedView(APIView):
                 days = delta.days
             
             receiving_dots.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'days': days
@@ -2056,6 +2064,7 @@ class AdminDashboardReceivedView(APIView):
             avg_per_month = total_dots / months_active if months_active > 0 else 0
             
             user_stats.append({
+                'user_id': user.id,
                 'first_name': user.first_name or '',
                 'last_name': user.last_name or '',
                 'dots_received': math.ceil(avg_per_month),
@@ -2067,12 +2076,14 @@ class AdminDashboardReceivedView(APIView):
         most_receivers = sorted(user_stats, key=lambda x: x['dots_received'], reverse=True)[:5]
         
         fewerDotReceivers = [{
+            'user_id': stat['user_id'],
             'first_name': stat['first_name'],
             'last_name': stat['last_name'],
             'dots_received': stat['dots_received']
         } for stat in fewest_receivers]
         
         mostDotReceivers = [{
+            'user_id': stat['user_id'],
             'first_name': stat['first_name'],
             'last_name': stat['last_name'],
             'dots_received': stat['dots_received']
@@ -2199,6 +2210,7 @@ class AdminDashboardReceivedView(APIView):
                     ok_percentage = 0
                 
                 result.append({
+                    'user_id': user.id,
                     'first_name': user.first_name or '',
                     'last_name': user.last_name or '',
                     'thumbs_up_percentage': thumbs_up_percentage,
