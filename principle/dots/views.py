@@ -1652,7 +1652,7 @@ class AdminDashboardView(APIView):
     """
     Single endpoint that returns all dashboard data in the format expected by frontend
     """
-    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    permission_classes = [IsAuthenticated]
     
     def get(self, request):
         try:
@@ -1953,7 +1953,7 @@ class AdminDashboardReceivedView(APIView):
     """
     Single endpoint that returns all dashboard data for received dots
     """
-    permission_classes = [IsAuthenticated, IsBusinessAdmin]
+    permission_classes = [IsAuthenticated]
     
     def get(self, request):
         try:
