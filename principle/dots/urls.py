@@ -33,6 +33,6 @@ urlpatterns = [
     
     path('admin/labels/', DotsLabelCreateView.as_view(), name='admin-labels-create'),
     path('admin/labels/<int:pk>/', DotsLabelDetailView.as_view(), name='admin-labels-detail'),
-    path('admin/dots-given-dashboard/', AdminDashboardView.as_view(), name='admin-dots-given-dashboard'),
-    path('admin/dots-received-dashboard/', AdminDashboardReceivedView.as_view(), name='admin-dots-received-dashboard'),
+    path('dots-given-dashboard/', AdminDashboardView.as_view(), name='admin-dots-given-dashboard'),
+    path('dots-received-dashboard/', AdminDashboardReceivedView.as_view(), name='admin-dots-received-dashboard'),
 ]
